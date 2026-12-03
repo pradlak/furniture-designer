@@ -80,14 +80,14 @@ import { ICON_COLLAPSE, ICON_EXPAND } from './collapsible.js';
 import { duplicateSelected } from '../state/duplicate.js';
 import { markInspectorCard } from './inspectorCard.js';
 import { cabinetSketch, panelSketch } from './objectSketch.js';
-import { addPart, addParts, setPartField, setPartKind, partKindOf, removePart, movePart, fillFreeSpace, freeAround, fitLabel, addDoor, doorFullHeight, canDoorGrow, setDoorField, setDoorHeight, removeDoor, toggleDoorCover, doorCoverOptions } from '../model/frontEdit.js';
+import { addPart, addParts, insertDrawerAt, setPartField, setPartKind, partKindOf, removePart, movePart, fillFreeSpace, freeAround, fitLabel, addDoor, doorFullHeight, canDoorGrow, setDoorField, setDoorHeight, removeDoor, toggleDoorCover, doorCoverOptions } from '../model/frontEdit.js';
 import { attachDragReorder, moveInList, DRAG_HANDLE } from './dragReorder.js';
 import { cabinetMaterials, trimMaterial } from '../model/materials.js';
 import { setEye, materialSelect, colorPicker, readColorInput, syncColorPicker, NEW_MATERIAL_OPTION } from './widgets.js';
 import { sideBlendSummary } from './sideBlends.js';
 import { edgeKeys, EDGE_LABELS, projectSolids, panelEdgeSet, isManualEdgeSet, edgeCounts } from '../model/edges.js';
 
-import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel } from './dom.js';
+import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel, ICON_TRASH } from './dom.js';
 import { createLegsDialog } from './legsDialog.js';
 import { decorInfo, decorPreviewSvg } from '../model/decor.js';
 import { rowOf, createTrim } from '../model/trims.js';
@@ -176,7 +176,7 @@ function frontPartsHtml(st) {
         <label class="fs-height" title="${t('Wysokość (szuflady — jej frontu / czoła). Puste — automatycznie: części bez wysokości dzielą resztę po równo.')}"><input type="number" step="1" min="1" data-fpart-f="height" /><small>mm</small></label>
         <button type="button" class="icon fp-fill" data-fpart-fill hidden title="${t('Dopasuj wysokość szuflady do miejsca w korpusie')}">⤢</button>
         <button type="button" class="icon danger" data-fpart-remove title="${t('Usuń')}">✕</button>
-      </div>`;
+      </div>${i > 0 ? `<div class="fp-insert"><button type="button" data-fpart-insert="${i}" title="${t('Wstaw tu szufladę')}" aria-label="${t('Wstaw tu szufladę')}">＋</button></div>` : ''}`;
     })
     .join('');
   return rows || `<p class="empty">${t('Brak — dodaj szuflady albo wolną przestrzeń.')}</p>`;
@@ -696,7 +696,7 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
           <input type="text" data-f="name" value="${escapeHtml(c.name)}" aria-label="${t('Nazwa mebla')}" />
           <button type="button" class="eye" data-toggle-hidden="cabinet">👁</button>
           <button type="button" data-action="duplicate" title="${t('Duplikuj (Ctrl+D)')}">⧉</button>
-          <button type="button" class="danger" data-remove="${c.id}" title="${t('Usuń korpus (Delete)')}" aria-label="${t('Usuń korpus')}">🗑</button>
+          <button type="button" class="danger" data-remove="${c.id}" title="${t('Usuń korpus (Delete)')}" aria-label="${t('Usuń korpus')}">${ICON_TRASH}</button>
         </div>
         <div class="card-sum" data-collapse-card title="${t('Kliknij, aby rozwinąć')}"></div>
         <ul class="issues"></ul>
@@ -941,11 +941,19 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
           // wolna przestrzeń zmniejszona, bo części się nie mieszczą — pokazana rzeczywista wysokość
           const actual = ranges[i] ? ranges[i][1] - ranges[i][0] : null;
           const fitted = p.type === 'space' && p.height != null && actual != null && actual < p.height - 0.5;
-          const hIn = set(item, '[data-fpart-f="height"]', fitted ? r(actual) : p.height ?? '');
+          // szuflada z wpisaną wysokością, która się nie mieści (wszystkie wpisane zmniejszone proporcjonalnie) —
+          // też rzeczywista wysokość (jak w podglądzie), a wpisana w podpowiedzi
+          const squeezed = p.type !== 'space' && p.height != null && actual != null && actual < p.height - 0.5;
+          const hIn = set(item, '[data-fpart-f="height"]', fitted || squeezed ? r(actual) : p.height ?? '');
           hIn.placeholder = ranges[i] ? `${r(ranges[i][1] - ranges[i][0])} (${t('auto')})` : t('auto');
           hIn.classList.toggle('overridden', p.height != null);
           hIn.classList.toggle('fitted', fitted);
-          hIn.title = fitted ? t('Dopasowana do korpusu (wpisano {mm} mm) — wolne przestrzenie zmniejszają się same, gdy części się nie mieszczą', { mm: p.height }) : '';
+          hIn.classList.toggle('squeezed', squeezed);
+          hIn.title = fitted
+            ? t('Dopasowana do korpusu (wpisano {mm} mm) — wolne przestrzenie zmniejszają się same, gdy części się nie mieszczą', { mm: p.height })
+            : squeezed
+              ? t('Wpisano {mm} mm, ale szuflady się nie mieszczą — wszystkie zmniejszone proporcjonalnie do {is} mm. Zmniejsz wysokości albo usuń którąś szufladę.', { mm: p.height, is: r(actual) })
+              : '';
           // szuflada z wolnym miejscem obok — przycisk „wypełnij”
           const fill = item.querySelector('[data-fpart-fill]');
           const gain = freeAround(st, ranges, layAll.frontArea, c.fronts?.gapV ?? DEFAULT_FRONT_GAP_V, i, layAll.frontOverflow).gain;
@@ -1245,11 +1253,12 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
         updateCabinet(bulkCab.dataset.id, (c, p) => addParts(c, type, n, h, p));
         return;
       }
-      const btn = e.target.closest('[data-fpart-add], [data-fpart-remove], [data-fpart-fill], [data-fdoor-add], [data-fdoor-remove], [data-fdoor-full]');
+      const btn = e.target.closest('[data-fpart-add], [data-fpart-insert], [data-fpart-remove], [data-fpart-fill], [data-fdoor-add], [data-fdoor-remove], [data-fdoor-full]');
       const cabId = btn?.closest('[data-kind="cabinet"]')?.dataset.id;
       if (btn && cabId) {
         updateCabinet(cabId, (c, p) => {
           if (btn.dataset.fpartAdd) return addPart(c, btn.dataset.fpartAdd, p);
+          if (btn.dataset.fpartInsert) return insertDrawerAt(c, Number(btn.dataset.fpartInsert), p);
           if (btn.dataset.fdoorAdd) return addDoor(c, btn.dataset.fdoorAdd, p);
           if (btn.dataset.fdoorFull !== undefined) return doorFullHeight(c, Number(btn.closest('[data-fdoor]').dataset.fdoor), p);
           if (btn.dataset.fpartFill !== undefined) return fillFreeSpace(c, Number(btn.closest('[data-fpart]').dataset.fpart), p);

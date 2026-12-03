@@ -16,7 +16,7 @@ import {
 } from '../model/trims.js';
 import { attachDragReorder, moveInList, DRAG_HANDLE } from './dragReorder.js';
 import { trimMaterial } from '../model/materials.js';
-import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel } from './dom.js';
+import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel, ICON_TRASH } from './dom.js';
 import { setEye, materialSelect, colorPicker, readColorInput, syncColorPicker } from './widgets.js';
 import { renderSideBlendCard, updateSideBlendCard } from './sideBlends.js';
 import { renderBoardFeatures, syncBoardFeatures, readFeatureInput, readFeatureClick, applyFeatureChange } from './boardFeaturesEditor.js';
@@ -165,7 +165,7 @@ export function createTrimsPanel(root, store, ui, { mode = 'blends' } = {}) {
           ${COLLAPSE_BUTTON}
           <input type="text" data-f="name" value="${escapeHtml(tr.name)}" aria-label="${t('Nazwa')}" />
           <button type="button" class="eye" data-toggle-trim-hidden>👁</button>
-          <button type="button" class="danger" data-remove-trim title="${t('Usuń')}" aria-label="${t('Usuń')}">🗑</button>
+          <button type="button" class="danger" data-remove-trim title="${t('Usuń')}" aria-label="${t('Usuń')}">${ICON_TRASH}</button>
         </div>
         <div class="card-sum" data-collapse-card title="${t('Kliknij, aby rozwinąć')}"></div>
         <div class="obj-sketch bi-sketch" title="${t('Kliknij, aby powiększyć szkic')}"></div>

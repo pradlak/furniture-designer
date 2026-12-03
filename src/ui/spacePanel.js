@@ -28,7 +28,7 @@ import {
   selfIntersects,
   resizeOutline,
 } from '../model/outline.js';
-import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel } from './dom.js';
+import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel, ICON_TRASH } from './dom.js';
 import { colorPicker, readColorInput, syncColorPicker } from './widgets.js';
 import { createCardCollapse, COLLAPSE_BUTTON, COLLAPSE_ALL_BUTTONS } from './collapsible.js';
 import { markInspectorCard } from './inspectorCard.js';
@@ -183,7 +183,7 @@ export function createSpacePanel(root, store) {
           <select data-f="side" aria-label="${t('Strona skosu')}">
             ${SLOPE_SIDES.map((o) => `<option value="${o.key}" ${o.key === s.side ? 'selected' : ''}>${o.label}</option>`).join('')}
           </select>
-          <button type="button" class="danger" data-remove="${s.id}" title="${t('Usuń skos')}" aria-label="${t('Usuń skos')}">🗑</button>
+          <button type="button" class="danger" data-remove="${s.id}" title="${t('Usuń skos')}" aria-label="${t('Usuń skos')}">${ICON_TRASH}</button>
         </div>
         <div class="card-sum" data-collapse-card title="${t('Kliknij, aby rozwinąć')}"></div>
         <div class="grid-3">
@@ -287,7 +287,7 @@ export function createSpacePanel(root, store) {
           <select data-f="kind" class="obstacle-kind" aria-label="${t('Rodzaj')}" title="${t('Występ ściany (kominek, filar) wygląda jak ściana i dzieli przestrzeń na osobne wnęki — „Dopasuj do wnęki” i „+ Korpus” wypełniają wnękę po jednej stronie')}">
             ${OBSTACLE_KINDS.map((k) => `<option value="${k.key}" ${k.key === o.kind ? 'selected' : ''}>${k.label}</option>`).join('')}
           </select>
-          <button type="button" class="danger" data-remove="${o.id}" title="${t('Usuń przeszkodę')}" aria-label="${t('Usuń przeszkodę')}">🗑</button>
+          <button type="button" class="danger" data-remove="${o.id}" title="${t('Usuń przeszkodę')}" aria-label="${t('Usuń przeszkodę')}">${ICON_TRASH}</button>
         </div>
         <div class="card-sum" data-collapse-card title="${t('Kliknij, aby rozwinąć')}"></div>
         <div class="obj-sketch bi-sketch" title="${t('Kliknij, aby powiększyć szkic')}"></div>

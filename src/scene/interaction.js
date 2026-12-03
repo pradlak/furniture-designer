@@ -15,7 +15,7 @@ import {
   duplicateCabinet,
 } from '../model/placement.js';
 import { cabinetPanels, legHeight, shelfKey, setShelfY, handleOffsetsFor, fitCabinetToSpace, removeShelves, cabinetBounds, maxCabinetHeight, CABINET_LIMITS, frontParts } from '../model/furniture.js';
-import { moveHinge, moveFrontBoundary, movePart, coverWithDoor, uncoverPart, canUncover, setPartKind, fillFreeSpace, freeSpaceOf, fitLabel, canDoorGrow, doorFullHeight } from '../model/frontEdit.js';
+import { moveHinge, moveFrontBoundary, movePart, clonePart, coverWithDoor, addDrawerShelf, canAddDrawerShelf, removeDrawerShelf, hasDrawerShelf, topDrawerIndex, uncoverPart, canUncover, setPartKind, fillFreeSpace, freeSpaceOf, fitLabel, canDoorGrow, doorFullHeight } from '../model/frontEdit.js';
 import { createContextMenu } from '../ui/contextMenu.js';
 import { duplicateSelected } from '../state/duplicate.js';
 import { downloadBoardCutList, downloadBoardDrawing, downloadTrimCutList, downloadTrimDrawing } from '../ui/boardExport.js';
@@ -1486,6 +1486,32 @@ export function attachCabinetInteraction(viewer, store, ui, hooks = {}) {
       if (i > 0) items.push({ icon: '↓', label: t('Przenieś szufladę niżej'), run: change((c, p) => movePart(c, i, i - 1, p)) });
       if (i < n - 2) items.push({ icon: '⤒', label: t('Przenieś szufladę na samą górę'), run: change((c, p) => movePart(c, i, n - 1, p)) });
       if (i > 1) items.push({ icon: '⤓', label: t('Przenieś szufladę na sam dół'), run: change((c, p) => movePart(c, i, 0, p)) });
+      // półka nad najwyższą szufladą — część tej szuflady (przesuwa się razem z nią)
+      if (cab && canAddDrawerShelf(cab, i, project)) items.push({ icon: '▭', label: t('Dodaj półkę nad szufladą'), run: change((c, p) => addDrawerShelf(c, i, p)) });
+      if (cab && hasDrawerShelf(cab) && i === topDrawerIndex(st)) items.push({ icon: '✕', label: t('Usuń półkę nad szufladą'), run: change((c) => removeDrawerShelf(c)) });
+      // klon szuflady (ta sama wysokość i system) — nad nią albo pod nią. Klony są identyczne, więc po klonowaniu
+      // zaznaczamy NOWĄ szufladę — widać, gdzie się pojawiła (przy „Poniżej” oryginał przesuwa się w górę).
+      const cloneRun = (where) => () => {
+        store.set((p) => ({ ...p, furniture: p.furniture.map((c) => (c.id === cabinetId ? clonePart(c, i, where, p) : c)) }));
+        const next = store.get();
+        const nc = next.furniture.find((c) => c.id === cabinetId);
+        const ni = where === 'above' ? i + 1 : i;
+        const panel = nc && cabinetPanels(nc, next).find((x) => x.valid && x.part === ni && x.opening?.drawer);
+        ui.set({ ...ui.get(), selectedFronts: panel ? [`${cabinetId}:${panel.key}`] : [] });
+      };
+      if (n < 16) {
+        items.push({
+          icon: '⧉',
+          label: t('Klonuj szufladę'),
+          submenu: () => ({
+            title: t('Klonuj: {what}', { what: fronts[0].panel.name }),
+            items: [
+              { icon: '↑', label: t('Powyżej'), run: cloneRun('above') },
+              { icon: '↓', label: t('Poniżej'), run: cloneRun('below') },
+            ],
+          }),
+        });
+      }
       const inner = fronts[0].id.split(':')[1].startsWith('idrawer-');
       if (!inner) {
         items.push({ icon: '▢', label: t('Zamień na szufladę wewnętrzną (bez frontu)'), run: change((c, p) => setPartKind(c, i, 'innerDrawer', p)) });

@@ -69,3 +69,7 @@ export function scrollIntoPanel(el, { block = 'nearest', behavior = 'smooth' } =
   else if (r.bottom > b.bottom) delta = Math.min(r.bottom - b.bottom, r.top - b.top);
   if (Math.abs(delta) > 0.5) box.scrollBy({ top: delta, behavior });
 }
+
+// Ikona kosza (przycisk usuwania w nagłówku karty) — SVG w kolorze tekstu przycisku (emoji 🗑 Windows rysuje zawsze
+// na szaro, nie da się go pokolorować).
+export const ICON_TRASH = '<svg class="ico-trash" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';

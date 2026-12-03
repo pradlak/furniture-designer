@@ -66,6 +66,23 @@ button {
 }
 button:hover { border-color: var(--accent); color: var(--accent); }
 button.danger:hover { border-color: var(--danger); color: var(--danger); }
+/* usuwanie w nagłówku karty (korpus, blat, płyta, skos, przeszkoda) — wyraźnie czerwone; po najechaniu pełna
+   czerwień z białym koszem */
+.item-head button.danger {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 45%, #fff);
+  background: #fef2f2;
+}
+.item-head button.danger:hover,
+.item-head button.danger:focus-visible {
+  color: #fff;
+  border-color: #b91c1c;
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 25%, transparent);
+}
+.item-head button.danger:active { background: #b91c1c; }
+.ico-trash { display: block; }
 
 /* --- układ --- */
 .layout {
@@ -116,6 +133,8 @@ button.danger:hover { border-color: var(--danger); color: var(--danger); }
   z-index: 2;
   font-size: 13px;
 }
+/* rozwinięte menu — nad okienkami po prawej (korpus, sekcje, szuflada: z-index 40–42), żeby go nie zasłaniały */
+.site-menu:has(> .site-menu-root[open]) { z-index: 70; }
 .site-menu summary {
   cursor: pointer;
   list-style: none;
@@ -136,6 +155,8 @@ button.danger:hover { border-color: var(--danger); color: var(--danger); }
   right: 0;
   min-width: 260px;
   max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 140px); /* długa lista (poradniki) — przewijana, nie ucięta na dole widoku */
+  overflow-y: auto;
   margin: 0;
   padding: 6px 0;
   list-style: none;
@@ -1272,6 +1293,15 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 .fp-item.drop-before { box-shadow: 0 -3px 0 0 var(--accent); }
 .fp-item.drop-after { box-shadow: 0 3px 0 0 var(--accent); }
 .fp-item input.overridden, .fd-item input.overridden { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); font-weight: 600; }
+/* ＋ między wierszami wnętrza — wstawia szufladę w tym miejscu (wyraźniejszy po najechaniu na listę) */
+.fp-insert { position: relative; height: 0; margin: -2px 0; z-index: 1; }
+.fp-insert button {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 16px;
+  border: 1px solid var(--accent); background: #fff; color: var(--accent); opacity: 0.25; transition: opacity 0.12s;
+}
+.front-parts:hover .fp-insert button { opacity: 0.6; }
+.front-parts .fp-insert button:hover, .fp-insert button:focus-visible { opacity: 1; background: var(--accent); color: #fff; }
 .front-parts-add { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .front-parts-add button { padding: 2px 7px; font-size: 12px; }
 
@@ -1446,6 +1476,10 @@ body.has-user-menu .help-group .settings-btn { display: none; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
 .item.in-inspector > .card-sum { display: block; padding-left: 0; margin-bottom: 4px; }
+/* okienka po prawej — przeciągane za pasek nazwy / tytułu (ui/inspectorCard.js); dwuklik — domyślne miejsce */
+.item.in-inspector > .item-head, .drawer-window .dw-head, .item.in-inspector > .item-head [data-drag-card] { cursor: move; }
+.item.in-inspector > details.section[open] > .section-body::before { cursor: move; }
+.insp-moving, .insp-moving * { cursor: move !important; user-select: none !important; }
 .item.in-inspector.collapsed > :not(.item-head):not(.card-sum) { display: revert; }
 
 /* okienko korpusu: otwarta sekcja (Korpus, Fronty, Półki…) — jako osobne okienko obok, z lewej */
@@ -1745,6 +1779,9 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 .mini-canvas canvas { display: block; }
 .mini-toggle { position: absolute; top: 4px; right: 4px; padding: 1px 8px; font-size: 11px; border-radius: 999px; opacity: 0.75; background: rgba(255, 255, 255, 0.85); }
 .mini-toggle:hover { opacity: 1; }
+/* „←” w podglądzie szuflady — powrót do podglądu całego korpusu */
+.mini-back { position: absolute; top: 4px; left: 4px; z-index: 2; width: 24px; height: 22px; padding: 0; font-size: 14px; line-height: 20px; border-radius: 999px; opacity: 0.8; background: rgba(255, 255, 255, 0.9); }
+.mini-back:hover { opacity: 1; background: var(--accent); border-color: var(--accent); color: #fff; }
 .mini-toggle.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mini-tip { position: absolute; z-index: 2; padding: 2px 6px; font-size: 11px; background: rgba(17, 24, 39, 0.85); color: #fff; border-radius: 4px; pointer-events: none; white-space: nowrap; }
 /* uchwyt zmiany rozmiaru (prawy dolny róg); po najechaniu — przerywany obrys pokazuje granice okienka */
@@ -1965,6 +2002,8 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 .hw-sketch .hs-num { fill: #374151; font-weight: 600; }
 .hw-sketch .hs-muted { fill: #6b7280; }
 .fs-parts input.fitted, input.fitted { color: #b45309; font-style: italic; }
+/* wpisana wysokość szuflady się nie mieści — pokazana rzeczywista (zmniejszona), na czerwono */
+input.squeezed { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626) !important; font-style: italic; }
 .issues li.warn { color: #b45309; }
 .issues li.warn::before { content: ''; }
 /* „Problemy” na górnym pasku: błędy i ostrzeżenia projektu */

@@ -1,10 +1,11 @@
 import { duplicateSelected } from '../state/duplicate.js';
 import { removeParts } from '../model/mergeParts.js';
 import { selectedCabinetIds } from '../state/selection.js';
-import { removeShelves } from '../model/furniture.js';
-import { removeFronts } from '../model/frontEdit.js';
+import { removeShelves, DRAWER_SHELF_KEY } from '../model/furniture.js';
+import { removeFronts, removeDrawerShelf } from '../model/frontEdit.js';
 import { moveHole } from '../model/boardFeatures.js';
 import { updateSpaceRefit } from '../model/layout.js';
+const isShelfKey = (k) => !!k && (k.startsWith('shelf-') || k === DRAWER_SHELF_KEY); // półki + półka nad szufladami
 
 // Skróty klawiszowe (nie działają podczas pisania w polach formularza):
 //   Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) — cofnij / ponów
@@ -125,18 +126,23 @@ export function initShortcuts(store, ui) {
           furniture: p.furniture.map((c) => (byCabinet.has(c.id) ? removeFronts(c, byCabinet.get(c.id)) : c)),
         }));
         ui.set({ ...ui.get(), selectedFronts: [] });
-      } else if ((ui.get().selectedBlends ?? []).some((b) => b.split(':')[1]?.startsWith('shelf-'))) {
+      } else if ((ui.get().selectedBlends ?? []).some((b) => isShelfKey(b.split(':')[1]))) {
         // zaznaczone półki — usuwamy tylko je
         const byCabinet = new Map();
         for (const b of ui.get().selectedBlends) {
           const [cabId, key] = b.split(':');
-          if (key?.startsWith('shelf-')) byCabinet.set(cabId, [...(byCabinet.get(cabId) ?? []), key]);
+          if (isShelfKey(key)) byCabinet.set(cabId, [...(byCabinet.get(cabId) ?? []), key]);
         }
         store.set((p) => ({
           ...p,
-          furniture: p.furniture.map((c) => (byCabinet.has(c.id) ? removeShelves(c, byCabinet.get(c.id)) : c)),
+          furniture: p.furniture.map((c) => {
+            if (!byCabinet.has(c.id)) return c;
+            const keys = byCabinet.get(c.id);
+            const r = removeShelves(c, keys.filter((k) => k !== DRAWER_SHELF_KEY));
+            return keys.includes(DRAWER_SHELF_KEY) ? removeDrawerShelf(r) : r; // półka nad szufladami — flaga w frontach
+          }),
         }));
-        ui.set({ ...ui.get(), selectedBlends: ui.get().selectedBlends.filter((b) => !b.split(':')[1]?.startsWith('shelf-')) });
+        ui.set({ ...ui.get(), selectedBlends: ui.get().selectedBlends.filter((b) => !isShelfKey(b.split(':')[1])) });
       } else if ((ui.get().selectedBlends ?? []).length) {
         // zaznaczona blenda — Delete nie usuwa całego korpusu (blendę usuwa się w zakładce „Blendy”)
       } else {

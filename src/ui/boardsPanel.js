@@ -1,4 +1,4 @@
-import { escapeHtml, readNumberInput, setIfNotFocused, numberField, commitEmptyAsZero, scrollIntoPanel } from './dom.js';
+import { escapeHtml, readNumberInput, setIfNotFocused, numberField, commitEmptyAsZero, scrollIntoPanel, ICON_TRASH } from './dom.js';
 import { materialSelect, colorPicker, readColorInput, syncColorPicker, setEye } from './widgets.js';
 import { BOARD_KINDS, BOARD_LIMITS, createBoard, boardMaterial, boardIssues, BOARD_MOUNTS, mountPoints, MOUNT_MACHINING, normalizeMount, describeMountWork } from '../model/boards.js';
 import { setPath } from '../model/furniture.js';
@@ -29,7 +29,7 @@ export function createBoardsPanel(root, store, ui) {
           ${COLLAPSE_BUTTON}
           <input type="text" data-f="name" value="${escapeHtml(b.name)}" aria-label="${t('Nazwa')}" />
           <button type="button" class="eye" data-board-hide title="${t('Ukryj w widoku 3D')}">👁</button>
-          <button type="button" class="danger" data-board-remove title="${t('Usuń')}" aria-label="${t('Usuń')}">🗑</button>
+          <button type="button" class="danger" data-board-remove title="${t('Usuń')}" aria-label="${t('Usuń')}">${ICON_TRASH}</button>
         </div>
         <div class="card-sum" data-collapse-card title="${t('Kliknij, aby rozwinąć')}"></div>
         <div class="grid-3">

@@ -6,7 +6,7 @@ import { buildXlsx } from './xlsx.js';
 import { describeEdges, describeHoles } from './boardFeatures.js';
 import { boardBox, boardMaterial, mountPoints, mountInfo, describeMountWork } from './boards.js';
 import { cabinetDrawerBoxes } from './drawerBoxes.js';
-import { t } from '../i18n.js';
+import { t, isEnglish } from '../i18n.js';
 
 // Płyta na dno i plecy szuflad z systemu: płyta meblowa projektu o grubości systemu (np. 16 mm) albo pierwsza płyta
 // meblowa w tej grubości (nazwa z dopiskiem grubości).

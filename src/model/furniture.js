@@ -653,6 +653,9 @@ export function createShelf(cabinet) {
   return { id: newId(), position: 'even', y: Math.round(cabinet.height / 2), depth: null };
 }
 export const shelfKey = (s) => `shelf-${s.id}`;
+// półka nad najwyższą szufladą (część szuflad, fronts.drawerShelf) — osobny klucz, nie „shelf-…” (nie ma jej
+// w cabinet.shelves: nie przeciąga się jak zwykła półka, idzie razem z szufladą)
+export const DRAWER_SHELF_KEY = 'dshelf';
 
 // Usunięcie półek korpusu po kluczach płyt („shelf-<id>”); pozostałe półki rozłożone równo dalej się rozkładają.
 export const removeShelves = (cabinet, keys) => ({ ...cabinet, shelves: (cabinet.shelves ?? []).filter((s) => !keys.includes(shelfKey(s))) });
@@ -721,6 +724,7 @@ const stiffenerName = (s) =>
 
 // Nazwy płyt i frontów liczone w cabinetPanels (tam „t” to grubość płyty — stąd funkcje na zewnątrz).
 const SHELF_NAME = () => t('Półka');
+const DRAWER_SHELF_NAME = () => t('Półka nad szufladami');
 const doorFrontName = (m, d, part) =>
   d.type === 'door'
     ? d.hingeSide === 'right' ? t('Front drzwi{m} (zawiasy prawe)', { m }) : t('Front drzwi{m} (zawiasy lewe)', { m })
@@ -1599,12 +1603,28 @@ export function cabinetPanels(cabinet, project) {
       if (slot.door != null) hingeBands.push({ door: slot.door, range: [cabinet.y + yy - HINGE_DRAWER_CLEAR, cabinet.y + yy + h + HINGE_DRAWER_CLEAR] });
     });
     frontDefs.push(...internalDefs);
+    // Półka nad najwyższą szufladą (fronts.drawerShelf) — część szuflad: liczona z położenia najwyższej szuflady, więc
+    // idzie razem z nią. Szuflada z frontem — półka schowana za frontem (górna krawędź = górna krawędź frontu, nie wyżej
+    // niż spód wieńca górnego); szuflada wewnętrzna — nad czołem z odstępem na palce (przy frezie uchwytowym 5 mm).
+    if (fr.drawerShelf) {
+      const top = fp.parts.findLastIndex(isDrawerPart);
+      if (top >= 0 && ranges[top]) {
+        const sT = thickAt(DRAWER_SHELF_KEY, 'y', mats.shelf.thickness);
+        const caps = ['top', 'topSlope', 'railFront', 'railBack'].filter((k) => base[k]).map((k) => base[k][1]);
+        const capY = caps.length ? Math.min(...caps) : L + H;
+        const yy = isInnerPart(fp.parts[top]) ? ranges[top][1] + (grip === 'groove' ? 5 : gripGap) : Math.min(ranges[top][1], capY) - sT;
+        if (yy >= L + tB && yy + sT <= capY + 0.5) {
+          base[DRAWER_SHELF_KEY] = [tL, yy, zInner, W - tL - tR, sT, D - zInner];
+          shelfDefs.push({ key: DRAWER_SHELF_KEY, name: DRAWER_SHELF_NAME(), thicknessAxis: 'y' });
+        }
+      }
+    }
   }
 
   // Którą płaszczyzną skosu przycinamy płytę: wieniec płaski, plecy wpuszczane, poprzeczki
   // i boki pod wieńcem nakładanym — wewnętrzną (są pod skośnym wieńcem); reszta — zewnętrzną.
   const clipOffset = (key) => {
-    if (key === 'top' || key === 'bottom' || key.startsWith('stiff-') || key.startsWith('shelf-')) return inner;
+    if (key === 'top' || key === 'bottom' || key.startsWith('stiff-') || key.startsWith('shelf-') || key === DRAWER_SHELF_KEY) return inner;
     if (key === 'left' || key === 'right') return topOverlay ? inner : slant.outer;
     if (key === 'back') return backType === 'board' || isWallMounted(cabinet) ? inner : slant.outer;
     return slant.outer;
@@ -1613,7 +1633,7 @@ export function cabinetPanels(cabinet, project) {
   // Którą płaszczyzną skośnej ściany przycinamy płytę: prosty bok po tej stronie, wieńce i trawersy wpuszczane
   // między boki, półki, poprzeczki i plecy z płyty — wewnętrzną (są za skośnym bokiem); reszta — zewnętrzną.
   const wallClipOffset = (key, wc) => {
-    if (key === wc.side || key.startsWith('shelf-') || key.startsWith('stiff-')) return wc.inner;
+    if (key === wc.side || key.startsWith('shelf-') || key === DRAWER_SHELF_KEY || key.startsWith('stiff-')) return wc.inner;
     if (key === 'bottom') return bottomOverlay ? wc.outer : wc.inner;
     if (key === 'top' || key === 'topSlope' || key === 'railFront' || key === 'railBack') return topOverlay ? wc.outer : wc.inner;
     if (key === 'back') return backType === 'board' || isWallMounted(cabinet) ? wc.inner : wc.outer;
@@ -1646,7 +1666,7 @@ export function cabinetPanels(cabinet, project) {
         ? withColor(mats.frontBase, o.color)
         : o.color && group === 'blend'
           ? withColor(mats.blendBase, o.color)
-          : def.key.startsWith('shelf-')
+          : def.key.startsWith('shelf-') || def.key === DRAWER_SHELF_KEY
             ? mats.shelf // półki mogą być z innej płyty niż korpus (cabinet.shelfMaterialId)
             : mats[group];
     const panel = {
@@ -2172,7 +2192,7 @@ export function normalizeCabinet(raw = {}) {
 
   const panelOverrides = {};
   const frontKeys = Array.from({ length: FRONT_LIMITS.drawersMax }, (_, i) => frontKey(i));
-  for (const key of [...PANEL_DEFS.map((d) => d.key), ...stiffeners.map(stiffenerKey), ...shelves.map(shelfKey), ...frontKeys]) {
+  for (const key of [...PANEL_DEFS.map((d) => d.key), ...stiffeners.map(stiffenerKey), ...shelves.map(shelfKey), DRAWER_SHELF_KEY, ...frontKeys]) {
     const src = raw.panelOverrides?.[key];
     if (!src || typeof src !== 'object') continue;
     const o = {};
@@ -2267,6 +2287,7 @@ export function normalizeCabinet(raw = {}) {
       decorGap: num(raw.fronts?.decorGap, 20, DECOR_GAP_LIMITS.min, DECOR_GAP_LIMITS.max),
       hidden: raw.fronts?.hidden === true, // fronty tego korpusu ukryte w widoku 3D
       innerSpacers: raw.fronts?.innerSpacers === true, // dystanse pod prowadnice szuflad wewnętrznych
+      drawerShelf: raw.fronts?.drawerShelf === true, // półka nad najwyższą szufladą (płyta DRAWER_SHELF_KEY)
       // uchwyt szuflady wewnętrznej (czoło bez uchwytu): 'gap' — odstęp na palce nad czołem, gdy nad nią jest inna
       // szuflada (innerGripGap mm); 'groove' — frez uchwytowy w górnej krawędzi czoła (bez odstępu)
       innerGrip: raw.fronts?.innerGrip === 'groove' ? 'groove' : 'gap',

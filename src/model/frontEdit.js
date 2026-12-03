@@ -12,6 +12,7 @@ import {
   hingeType,
   HINGE_EDGE_MIN,
   HINGE_LIMITS,
+  DRAWER_SHELF_KEY,
 } from './furniture.js';
 import { t } from '../i18n.js';
 
@@ -32,7 +33,44 @@ const geometry = (cabinet, project) => {
 };
 const heightOf = (ranges, i) => (ranges[i] ? ranges[i][1] - ranges[i][0] : 0);
 
+// --- półka nad najwyższą szufladą (część szuflad) ---
+
+// Półka nad najwyższą szufladą: fronts.drawerShelf — płytę liczy cabinetPanels (DRAWER_SHELF_KEY) z położenia
+// najwyższej szuflady, więc półka idzie razem z nią (przesuwanie, zmiana wysokości, nowe szuflady). Szuflada z frontem
+// — półka schowana za frontem; wewnętrzna — nad czołem z odstępem na palce. Tylko dla najwyższej szuflady (nad
+// niższymi nie ma sensu).
+export const topDrawerIndex = (st) => st.parts.findLastIndex(isDrawerPart);
+export const hasDrawerShelf = (cabinet) => cabinet.fronts?.drawerShelf === true;
+const drawerShelfPanel = (cabinet, project) => cabinetPanels(cabinet, project).find((p) => p.key === DRAWER_SHELF_KEY && p.valid) ?? null;
+export function addDrawerShelf(cabinet, index, project) {
+  const st = stateOf(cabinet);
+  if (hasDrawerShelf(cabinet) || index !== topDrawerIndex(st)) return cabinet;
+  let c = { ...cabinet, fronts: { ...cabinet.fronts, drawerShelf: true } };
+  if (drawerShelfPanel(c, project)) return c;
+  // szuflada wewnętrzna bez miejsca nad czołem (za niska wolna przestrzeń nad nią) — przestrzeń na odstęp i półkę
+  const above = st.parts[index + 1];
+  if (above?.type !== 'space') return cabinet;
+  const fr = cabinet.fronts ?? {};
+  const gap = fr.innerGrip === 'groove' ? 5 : Number.isFinite(fr.innerGripGap) ? fr.innerGripGap : 30;
+  const T = cabinetPanels(cabinet, project).find((x) => x.key.startsWith('shelf-'))?.height ?? 18;
+  above.height = Math.ceil(gap + T + 2);
+  c = fitDrawers(setFrontParts(c, st, project), project);
+  return drawerShelfPanel(c, project) ? c : cabinet;
+}
+export const canAddDrawerShelf = (cabinet, index, project) => !hasDrawerShelf(cabinet) && addDrawerShelf(cabinet, index, project) !== cabinet;
+export const removeDrawerShelf = (cabinet) => ({ ...cabinet, fronts: { ...cabinet.fronts, drawerShelf: false } });
+
 // --- panel: części wnętrza ---
+
+// Po dodaniu / wstawieniu / sklonowaniu / usunięciu szuflad: gdy szuflady z wpisanymi wysokościami nie mieszczą się
+// w korpusie — wszystkie szuflady dostają wysokość automatyczną (dzielą miejsce po równo), zamiast zostawać
+// proporcjonalnie ściśnięte z ostrzeżeniem (jak przy „+ Szuflada”). Wolne przestrzenie zmniejszają się same.
+function fitDrawers(cabinet, project) {
+  if (!(cabinetPanels(cabinet, project).frontOverflow > 0.5)) return cabinet;
+  const st = stateOf(cabinet);
+  st.parts.forEach((p) => p.type !== 'space' && (p.height = null));
+  return setFrontParts(cabinet, st, project);
+}
 
 // Zbiorczo: n szuflad (z frontem albo wewnętrznych) po height mm (null — automatycznie), na dole.
 export function addParts(cabinet, type, n, height, project) {
@@ -45,7 +83,7 @@ export function addParts(cabinet, type, n, height, project) {
     added.push(p.id);
   }
   if (type === 'innerDrawer') joinDoorAbove(st, added);
-  return setFrontParts(cabinet, st, project);
+  return fitDrawers(setFrontParts(cabinet, st, project), project);
 }
 const PART_LIMITS_ADD = 12;
 // Szuflady wewnętrzne dodane na dole: gdy część tuż nad nimi jest za drzwiami — dołączają do tych drzwi (drzwi
@@ -104,6 +142,130 @@ export function removePart(cabinet, index, project) {
   const st = stateOf(cabinet);
   const [gone] = st.parts.splice(index, 1);
   if (gone) st.doors.forEach((d) => (d.covers = d.covers.filter((id) => id !== gone.id)));
+  return fitDrawers(setFrontParts(cabinet, st, project), project);
+}
+
+// Klon szuflady (menu prawego przycisku „Klonuj”): ta sama szuflada (rodzaj, wysokość, system) tuż nad nią
+// (where 'above') albo pod nią ('below'). Szuflada za drzwiami — klon też za tymi drzwiami.
+// Miejsce zabiera wolna przestrzeń / części z wysokością automatyczną (jak przy dodawaniu szuflady).
+export function clonePart(cabinet, index, where, project) {
+  const st = stateOf(cabinet);
+  const src = st.parts[index];
+  if (!src || src.type === 'space' || st.parts.length >= PART_LIMITS_CLONE) return cabinet;
+  const copy = { ...structuredClone(src), id: newId() };
+  const j = doorOf(st, src.id);
+  if (where === 'below') {
+    const kept = cloneBelowInPlace(cabinet, st, index, copy, j, project);
+    if (kept) return kept;
+  }
+  st.parts.splice(where === 'above' ? index + 1 : index, 0, copy);
+  if (j >= 0) st.doors[j].covers.push(copy.id);
+  return fitDrawers(setFrontParts(cabinet, st, project), project);
+}
+const PART_LIMITS_CLONE = 16; // (jak PART_LIMITS.parts w model/furniture.js)
+
+// Nowa szuflada w wybranym miejscu listy (przycisk ＋ między wierszami „Wnętrze”): at — indeks nowej części (od dołu;
+// część o tym indeksie i wyższe idą o jeden w górę). Wysokość i system — jak sąsiednia szuflada (najpierw ta pod,
+// potem ta nad); bez sąsiedniej szuflady — FIRST_DRAWER_HEIGHT. Szuflada nad nią zostaje na miejscu (miejsce —
+// z wolnej przestrzeni pod nią, brakująca reszta — nad nią; jak „Klonuj poniżej”). Między dwiema częściami za tymi
+// samymi drzwiami — też za drzwiami (szuflada wewnętrzna).
+export function insertDrawerAt(cabinet, at, project) {
+  const st = stateOf(cabinet);
+  if (at < 0 || at > st.parts.length || st.parts.length >= PART_LIMITS_CLONE) return cabinet;
+  const { ranges } = geometry(cabinet, project);
+  const lower = st.parts[at - 1];
+  const upper = st.parts[at];
+  const like = [lower, upper].find(isDrawerPart);
+  const h = like ? Math.round(heightOf(ranges, st.parts.indexOf(like))) : FIRST_DRAWER_HEIGHT;
+  const jl = lower ? doorOf(st, lower.id) : -1;
+  const j = jl >= 0 && upper && doorOf(st, upper.id) === jl ? jl : -1;
+  const part = { id: newId(), type: like?.type ?? 'drawer', height: like ? like.height : FIRST_DRAWER_HEIGHT };
+  if (like?.system) part.system = structuredClone(like.system);
+  if (upper) {
+    const kept = cloneBelowInPlace(cabinet, st, at, part, j, project, h);
+    if (kept) return kept;
+    // za mało wolnego miejsca na szufladę tej wysokości — niższa, na tyle, ile jest (inne szuflady się nie kurczą)
+    const gv = gvOf(cabinet);
+    const room = st.parts.reduce((a, p, k) => (p.type !== 'space' ? a : a + (doorOf(st, p.id) < 0 ? heightOf(ranges, k) + gv : Math.max(0, heightOf(ranges, k) - PART_LIMITS_MIN_SPACE))), 0);
+    const h2 = Math.floor(room - gv);
+    if (h2 >= FRONT_PART_MIN) {
+      const fitted = cloneBelowInPlace(cabinet, st, at, { ...part, height: h2 }, j, project, h2);
+      if (fitted) return fitted;
+    }
+  }
+  st.parts.splice(at, 0, part);
+  if (j >= 0) st.doors[j].covers.push(part.id);
+  return fitDrawers(setFrontParts(cabinet, st, project), project);
+}
+
+// „Klonuj poniżej” z oryginałem jak najbliżej miejsca: nowa szuflada zabiera wysokość najpierw z wolnych przestrzeni
+// POD oryginałem (od najbliższej), a brakującą resztę — z wolnych przestrzeni NAD nim; oryginał przesuwa się w górę
+// tylko o tę resztę (gdy pod nim miejsca wystarczy — wcale). Wysokości części zamrożone na obecnych (automatyczne
+// nie przeliczają się na nowo); jedna wolna przestrzeń zostaje automatyczna i bierze zaokrąglenia.
+// Za mało wolnego miejsca w ogóle — null (wtedy zwykłe wstawienie).
+function cloneBelowInPlace(cabinet, st0, index, copy, j, project, height = null) {
+  const { ranges } = geometry(cabinet, project);
+  if (!ranges[index]) return null;
+  const st = { parts: st0.parts.map((p) => ({ ...p })), doors: st0.doors.map((d) => ({ ...d, covers: [...d.covers] })) };
+  const gv = gvOf(cabinet);
+  const h = Math.round(height ?? heightOf(ranges, index));
+  st.parts.forEach((p, k) => (p.height = Math.round(heightOf(ranges, k))));
+  const below = [];
+  const above = [];
+  for (let k = index - 1; k >= 0; k--) if (st.parts[k].type === 'space') below.push(k);
+  for (let k = index + 1; k < st.parts.length; k++) if (st.parts[k].type === 'space') above.push(k);
+  // zabiera z listy przestrzeni (od najbliższej) do `amount` mm; → ile zabrał. Przestrzeń bez drzwi może zniknąć
+  // całkiem (razem ze szczeliną nad nią), przestrzeń za drzwiami — zostaje (min. PART_LIMITS_MIN_SPACE).
+  const gone = new Set();
+  const takeFrom = (list, amount) => {
+    let rest = amount;
+    for (const k of list) {
+      if (rest <= 0) break;
+      const sp = st.parts[k];
+      const free = doorOf(st, sp.id) < 0;
+      const avail = free ? sp.height + gv : sp.height - PART_LIMITS_MIN_SPACE;
+      const take = Math.min(rest, avail);
+      if (take <= 0) continue;
+      if (free && take > sp.height - PART_LIMITS_MIN_SPACE) {
+        // nie zostawiamy cienkiej szpary — przestrzeń znika, a nadwyżkę (gdy jest) oddajemy do wyrównania
+        gone.add(sp.id);
+        rest -= avail;
+        sp.height = 0;
+      } else {
+        sp.height -= take;
+        rest -= take;
+      }
+    }
+    return amount - Math.max(0, rest);
+  };
+  const need = h + gv;
+  const fromBelow = takeFrom(below, need);
+  const shift = need - fromBelow; // o tyle oryginał idzie w górę
+  if (takeFrom(above, shift) < shift) return null;
+  // przestrzeń „wyrównująca” (automatyczna): najwyższa pozostała nad oryginałem, a gdy nad nim nie ma — najbliższa
+  // pozostała pod nim
+  const keep = (k) => !gone.has(st.parts[k].id);
+  const absorber = above.filter(keep).at(-1) ?? below.filter(keep)[0];
+  if (absorber != null) st.parts[absorber].height = null;
+  copy.height = h; // (dopiero tu — przy braku miejsca klon zostaje jak oryginał, np. automatyczny)
+  const srcId = st.parts[index].id;
+  st.parts.splice(index, 0, copy);
+  if (j >= 0) st.doors[j].covers.push(copy.id);
+  if (gone.size) {
+    st.parts = st.parts.filter((p) => !gone.has(p.id));
+    st.doors.forEach((d) => (d.covers = d.covers.filter((id) => !gone.has(id))));
+  }
+  // korekta (odstępy na palce szuflad wewnętrznych, zaokrąglenia, znikające przestrzenie): dół oryginału = dawny dół
+  // + przesunięcie; poprawiamy pozostałą przestrzeń o stałej wysokości pod oryginałem
+  const at = st.parts.findIndex((p) => p.id === srcId);
+  const fixPart = st.parts.slice(0, at).reverse().find((p) => p.type === 'space' && p.height != null);
+  for (let it = 0; it < 3 && fixPart; it++) {
+    const now = geometry(setFrontParts(cabinet, st, project), project).ranges[at]?.[0];
+    if (now == null) break;
+    const diff = now - (ranges[index][0] + shift);
+    if (Math.abs(diff) < 0.5) break;
+    fixPart.height = Math.max(PART_LIMITS_MIN_SPACE, Math.round(fixPart.height - diff));
+  }
   return setFrontParts(cabinet, st, project);
 }
 
@@ -254,14 +416,37 @@ export function coverWithDoor(cabinet, index, project) {
     // żeby drzwi były wyższe od szuflady (miejsce na zawiasy)
     const covers = range;
     if (covers.length === 1) {
-      const space = { id: newId(), type: 'space', height: null };
+      // Drzwi zajmują dokładnie dotychczasowe miejsce szuflady — pozostałe części się nie ruszają (wcześniej nowa
+      // przestrzeń „auto” zabierała wysokość wszystkim szufladom). W tym miejscu: szuflada wewnętrzna i nad nią
+      // wolna przestrzeń INNER_COVER_SPACE mm; ich wysokości dobrane tak, żeby góra miejsca została tam, gdzie była.
+      const { ranges } = geometry(cabinet, project);
+      const slot = ranges[index];
+      const space = { id: newId(), type: 'space', height: INNER_COVER_SPACE };
       st.parts.splice(index + 1, 0, space);
       covers.push(space.id);
+      if (slot) {
+        const H = slot[1] - slot[0];
+        p.height = Math.max(FRONT_PART_MIN, Math.round(H - gvOf(cabinet) - INNER_COVER_SPACE));
+        st.doors.push({ id: newId(), type: 'door', hingeSide: 'left', covers });
+        // korekta: szuflada wewnętrzna na dole stoi na wieńcu, a odstępy na palce zabierają miejsce — przestrzeń nad
+        // szufladą dopasowana tak, żeby górna krawędź miejsca (i wszystko nad nim) się nie przesunęła
+        for (let k = 0; k < 3; k++) {
+          const top = geometry(setFrontParts(cabinet, st, project), project).ranges[index + 1]?.[1];
+          if (top == null) break;
+          const diff = top - slot[1];
+          if (Math.abs(diff) < 0.5) break;
+          space.height = Math.max(PART_LIMITS_MIN_SPACE, Math.round(space.height - diff));
+          if (space.height === PART_LIMITS_MIN_SPACE) p.height = Math.max(FRONT_PART_MIN, Math.round(p.height - diff));
+        }
+        return setFrontParts(cabinet, st, project);
+      }
     }
     st.doors.push({ id: newId(), type: 'door', hingeSide: 'left', covers });
   }
   return setFrontParts(cabinet, st, project);
 }
+const INNER_COVER_SPACE = 40; // wolna przestrzeń nad szufladą schowaną za drzwi („Za drzwi”), mm
+const PART_LIMITS_MIN_SPACE = 10;
 // Szuflada przykryta → z własnym frontem: skrajna — wychodzi spod drzwi, ze środka — przenosi się tuż pod drzwi.
 export function uncoverPart(cabinet, index, project) {
   const st = stateOf(cabinet);

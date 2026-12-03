@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { escapeHtml, readNumberInput, setIfNotFocused } from './dom.js';
-import { cabinetPanels, frontParts, FRONT_PART_MIN } from '../model/furniture.js';
-import { setPartKind, setPartField, removePart, movePart, coverWithDoor, uncoverPart, canUncover, canDoorGrow, doorFullHeight, fillFreeSpace, freeSpaceOf, fitLabel, partKindOf } from '../model/frontEdit.js';
+import { cabinetPanels, frontParts, FRONT_PART_MIN, DRAWER_SHELF_KEY } from '../model/furniture.js';
+import { setPartKind, setPartField, removePart, movePart, coverWithDoor, addDrawerShelf, canAddDrawerShelf, removeDrawerShelf, hasDrawerShelf, topDrawerIndex, uncoverPart, canUncover, canDoorGrow, doorFullHeight, fillFreeSpace, freeSpaceOf, fitLabel, partKindOf } from '../model/frontEdit.js';
 import { COLOR_PRESETS } from '../model/materials.js';
 import { FRONT_DECORS } from '../model/decor.js';
 import { panelSketch, pieceSketch } from './objectSketch.js';
 import { panelEdgeSet, projectSolids } from '../model/edges.js';
-import { DRAWER_SYSTEMS, DEFAULT_EDGES, drawerSystem, systemLabel, suggestModel, systemColorHex } from '../model/drawerSystems.js';
+import { DRAWER_SYSTEMS, DEFAULT_EDGES, drawerSystem, systemLabel, systemColorHex } from '../model/drawerSystems.js';
 import { drawerBoxFor } from '../model/drawerBoxes.js';
 import { t } from '../i18n.js';
 
@@ -44,6 +44,8 @@ export function createDrawerWindow(store, ui) {
       <button type="button" data-dw-move="down" title="${t('Przenieś niżej')}">${t('↓ Niżej')}</button>
       <button type="button" data-dw-cover title="${t('Schowaj za drzwiami (szuflada wewnętrzna)')}">${t('▣ Za drzwi')}</button>
       <button type="button" data-dw-uncover title="${t('Wyjmij spod drzwi (własny front)')}">${t('⇲ Spod drzwi')}</button>
+      <button type="button" data-dw-shelf-above title="${t('Półka tuż nad szufladą (wewnętrzna — z odstępem na palce)')}">${t('▭ Półka nad')}</button>
+      <button type="button" data-dw-shelf-remove class="danger" title="${t('Usuń półkę nad szufladą')}">${t('✕ Usuń półkę')}</button>
       <button type="button" data-dw-door-full title="${t('Drzwi przed tą szufladą przykryją też części pod i nad nimi (szuflady wewnętrzne, wolne miejsce)')}">${t('⇕ Drzwi na całą wysokość')}</button>
     </div>
     <div class="bi-sec">${t('System szuflady')} <small>${t('(boki metalowe, dno do docięcia; plecy z płyty albo stalowe)')}</small></div>
@@ -67,8 +69,11 @@ export function createDrawerWindow(store, ui) {
   const mini = document.createElement('div');
   mini.className = 'mini-window drawer-mini';
   mini.hidden = true;
-  mini.innerHTML = `<div class="mini-canvas" title="${t('Przeciągnij — obróć, kółko — przybliż')}"></div>`;
+  mini.innerHTML = `<div class="mini-canvas" title="${t('Przeciągnij — obróć, kółko — przybliż')}"></div>
+    <button type="button" class="mini-back" data-mini-back title="${t('Wstecz — z powrotem cały korpus')}" aria-label="${t('Wstecz')}">←</button>`;
   document.body.appendChild(mini);
+  // „←” — z powrotem do podglądu całego korpusu (odznacza szufladę; korpus zostaje zaznaczony)
+  mini.querySelector('[data-mini-back]').addEventListener('click', () => clearFronts());
 
   // --- mini-podgląd 3D szuflady ---
   const W3 = 300;
@@ -138,7 +143,7 @@ export function createDrawerWindow(store, ui) {
     renderer.render(scene, camera);
     placeMini();
   };
-  function buildModel(panel, cabinet, inner, sysBox = null) {
+  function buildModel(panel, cabinet, inner, sysBox = null, shelf = null) {
     group.traverse((o) => {
       o.geometry?.dispose();
       o.material?.dispose?.();
@@ -184,6 +189,13 @@ export function createDrawerWindow(store, ui) {
     mk(backW, backH, backT, 0, by - boxH / 2 + backH / 2 + th, -boxD + backT / 2 + 4, steelBack ? sideMat : board, { id: 'back', name: t('Plecy'), dims: steelBack ? t('plecy stalowe {w} mm (w komplecie szuflady)', { w: backW }) : `${backW} × ${backH} × ${th} mm${sysBox ? t(' — płyta do docięcia') : ''}`, w: backW, h: backH, t: backT, steel: steelBack });
     mk(botW, th, botL, 0, by - boxH / 2 + th / 2, -botL / 2 - 4, board, { id: 'bottom', name: t('Dno'), dims: `${botW} × ${botL} × ${th} mm${sysBox ? t(' — płyta do docięcia') : ''}`, w: botW, h: botL, t: th });
     if (!inner) mk(Math.min(160, w * 0.35), 14, 22, 0, h * 0.3, ft + 11, new THREE.MeshLambertMaterial({ color: '#374151' })); // uchwyt
+    // półka nad szufladą (część tej szuflady) — położenie względem frontu wzięte z płyty korpusu, półprzezroczysta,
+    // żeby było widać skrzynkę pod nią
+    if (shelf) {
+      const sm = new THREE.MeshLambertMaterial({ color: shelf.material?.color ?? '#e7dcc6', transparent: true, opacity: 0.55, depthWrite: false });
+      const m = mk(shelf.width, shelf.height, shelf.depth, shelf.x + shelf.width / 2 - (panel.x + w / 2), -h / 2 + (shelf.y - panel.y) + shelf.height / 2, shelf.z + shelf.depth / 2 - panel.z, sm, { id: 'shelf', name: shelf.name, dims: `${r1(shelf.width)} × ${r1(shelf.depth)} × ${r1(shelf.height)} mm` });
+      m.renderOrder = 1;
+    }
     const r = Math.max(w, h, boxD) * MM;
     camera.position.set(r * 0.9, r * 0.6, r * 1.1);
     controls.target.set(0, 0, -boxD * MM * 0.3);
@@ -228,21 +240,27 @@ export function createDrawerWindow(store, ui) {
     win.querySelector('[data-dw-title]').textContent = `${panel.name} — ${cabinet.name}`;
     const inner = key.startsWith('idrawer-');
     const sysBox = part?.system ? drawerBoxFor(cabinet, index, project) : null;
-    const sig = JSON.stringify([key, panel.width, panel.height, panel.material?.color, cabinet.depth, inner, sysBox && [sysBox.model.key, sysBox.NL, sysBox.LW, sysBox.color.key]]);
+    const isTop = index === topDrawerIndex(st);
+    const shelf = isTop && hasDrawerShelf(cabinet) ? cabinetPanels(cabinet, project).find((p) => p.key === DRAWER_SHELF_KEY && p.valid) ?? null : null;
+    const sig = JSON.stringify([key, panel.width, panel.height, panel.material?.color, cabinet.depth, inner, sysBox && [sysBox.model.key, sysBox.NL, sysBox.LW, sysBox.color.key], shelf && [shelf.x - panel.x, shelf.y - panel.y, shelf.z - panel.z, shelf.width, shelf.height, shelf.depth, shelf.material?.color]]);
     if (pieceFor !== key) {
       pickedPiece = null;
       pieceFor = key;
     }
     if (sig !== modelSig) {
-      buildModel(panel, cabinet, inner, sysBox);
+      buildModel(panel, cabinet, inner, sysBox, shelf);
       modelSig = sig;
     }
     markPicked();
     if (raf == null) loop();
     setIfNotFocused(win.querySelector('[data-dw="kind"]'), partKindOf(st, part));
     const hIn = win.querySelector('[data-dw="height"]');
-    setIfNotFocused(hIn, part?.height ?? '');
+    // wpisana wysokość się nie mieści (szuflady zmniejszone proporcjonalnie) — rzeczywista, jak w podglądzie
+    const squeezed = part?.height != null && panel.height < part.height - 0.5;
+    setIfNotFocused(hIn, squeezed ? Math.round(panel.height) : (part?.height ?? ''));
     hIn.placeholder = `${Math.round(panel.height)} (${t('auto')})`;
+    hIn.classList.toggle('squeezed', squeezed);
+    hIn.title = squeezed ? t('Wpisano {mm} mm, ale szuflady się nie mieszczą — wszystkie zmniejszone proporcjonalnie do {is} mm. Zmniejsz wysokości albo usuń którąś szufladę.', { mm: part.height, is: Math.round(panel.height) }) : '';
     const gain = freeSpaceOf(cabinet, index, project);
     const fit = win.querySelector('[data-dw-fit]');
     fit.disabled = !gain;
@@ -253,6 +271,8 @@ export function createDrawerWindow(store, ui) {
     win.querySelector('[data-dw-cover]').hidden = doorJ >= 0; // (szuflada wewnętrzna bez drzwi — też)
     win.querySelector('[data-dw-uncover]').hidden = doorJ < 0 || !canUncover(st, index);
     win.querySelector('[data-dw-door-full]').hidden = doorJ < 0 || !canDoorGrow(cabinet, doorJ);
+    win.querySelector('[data-dw-shelf-above]').hidden = !canAddDrawerShelf(cabinet, index, project);
+    win.querySelector('[data-dw-shelf-remove]').hidden = !(isTop && hasDrawerShelf(cabinet));
     // system szuflady: listy modeli / długości / kolorów i wyliczone dno, plecy
     const sel = part?.system ?? null;
     const sys = sel && drawerSystem(sel.key);
@@ -269,7 +289,7 @@ export function createDrawerWindow(store, ui) {
         }
         setIfNotFocused(el, value);
       };
-      fill('model', sys.models.map((m) => [m.key, `${m.key} — ${m.label}`]), sel.model);
+      fill('model', [['', `auto (${box?.autoModel.key ?? '—'})`], ...sys.models.map((m) => [m.key, `${m.key} — ${m.label}`])], sel.model ?? '');
       fill('length', [['', `auto (${box?.autoLength ?? '—'})`], ...sys.lengths.map((l) => [String(l), `${l} mm`])], sel.length == null ? '' : String(sel.length));
       fill('sysColor', sys.colors.map((c) => [c.key, c.label]), sel.color);
       win.querySelector('.dw-calc').innerHTML = box
@@ -287,7 +307,10 @@ export function createDrawerWindow(store, ui) {
     const piece = pickedPiece && pickedPiece !== 'front' ? group.children.find((m) => m.userData.pick?.id === pickedPiece)?.userData.pick : null;
     win.querySelector('[data-dw-piece-title]').textContent = piece ? `${piece.name} — ${panel.name}` : t('Front: {name}', { name: panel.name });
     win.querySelector('[data-dw-piece-back]').hidden = !piece;
-    if (piece) {
+    if (piece?.id === 'shelf') {
+      // półka nad szufladą to zwykła płyta korpusu — rysunek jak po kliknięciu w ściankę (obrzeża, wymiary)
+      sk.innerHTML = panelSketch(cabinet, DRAWER_SHELF_KEY, project);
+    } else if (piece) {
       const sysNote = sysBox ? t('{sys}, prowadnice {nl} mm', { sys: `${sysBox.system.brand} ${sysBox.system.name} ${sysBox.model.key}`, nl: sysBox.NL }) : t('skrzynka przybliżona (bez systemu szuflady)');
       const isBoard = (piece.id === 'back' && !piece.steel) || piece.id === 'bottom';
       const sides = piece.id === 'bottom' ? { top: t('tył'), bottom: t('przód'), left: t('lewo'), right: t('prawo') } : piece.id === 'back' ? { top: t('góra'), bottom: t('dół'), left: t('lewo'), right: t('prawo') } : { top: t('góra'), bottom: t('dół'), left: t('tył'), right: t('przód') };
@@ -299,7 +322,7 @@ export function createDrawerWindow(store, ui) {
       sk.innerHTML = pieceSketch({ W: Math.round(piece.w), H: Math.round(piece.h), sides, notes: notes.filter(Boolean), edges: pe, toggles: isBoard && !!sysBox });
       sk.dataset.key = '';
     } else sk.innerHTML = panelSketch(cabinet, key, project);
-    sk.dataset.key = key;
+    sk.dataset.key = piece?.id === 'shelf' ? DRAWER_SHELF_KEY : key;
     sk.dataset.cab = cabinet.id;
   }
 
@@ -319,14 +342,15 @@ export function createDrawerWindow(store, ui) {
       update((c, p, cur) => {
         if (!val) return setPartField(c, cur.index, 'system', null, p);
         const sys = drawerSystem(val);
-        return setPartField(c, cur.index, 'system', { key: val, model: suggestModel(sys, cur.panel.height), length: null, color: sys.colors[0].key }, p);
+        return setPartField(c, cur.index, 'system', { key: val, model: null, length: null, color: sys.colors[0].key }, p); // model i prowadnice — auto
       });
     } else if (k === 'model' || k === 'length' || k === 'sysColor') {
       const val = e.target.value;
       update((c, p, cur) => {
         const part = frontParts(c.fronts).parts[cur.index];
         if (!part?.system) return c;
-        const patch = k === 'model' ? { model: val } : k === 'length' ? { length: val ? Number(val) : null } : { color: val };
+        // model: '' — auto (dobierany do wysokości), inny — wybrany ręcznie (przypięty)
+        const patch = k === 'model' ? { model: val || null, modelPinned: !!val } : k === 'length' ? { length: val ? Number(val) : null } : { color: val };
         return setPartField(c, cur.index, 'system', { ...part.system, ...patch }, p);
       });
     } else if (k === 'color' || k === 'decor') {
@@ -398,6 +422,8 @@ export function createDrawerWindow(store, ui) {
       update((c, p, cur) => coverWithDoor(c, cur.index, p));
       return clearFronts();
     }
+    if (tg.closest('[data-dw-shelf-above]')) return update((c, p, cur) => addDrawerShelf(c, cur.index, p));
+    if (tg.closest('[data-dw-shelf-remove]')) return update((c) => removeDrawerShelf(c));
     if (tg.closest('[data-dw-door-full]')) {
       update((c, p, cur) => {
         const j = frontParts(c.fronts).doors.findIndex((d) => d.covers.includes(cur.part?.id ?? frontParts(c.fronts).parts[cur.index]?.id));

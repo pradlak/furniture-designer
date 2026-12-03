@@ -81,10 +81,14 @@ export const systemLabel = (s) => (s ? `${s.brand} ${s.name}` : '');
 export function normalizeDrawerSystem(raw) {
   const s = drawerSystem(raw?.key);
   if (!s) return null;
-  const model = s.models.some((m) => m.key === raw.model) ? raw.model : s.models[0].key;
+  // model: null — „auto” (dobierany na bieżąco do wysokości frontu, jak długość prowadnic). Model wybrany ręcznie
+  // jest zapisany z modelPinned: true; starsze zapisy (model dobrany raz przy wyborze systemu) — auto.
+  const pinned = raw.modelPinned === true && s.models.some((m) => m.key === raw.model);
+  const model = pinned ? raw.model : null;
   const length = s.lengths.includes(Number(raw.length)) ? Number(raw.length) : null;
   const color = s.colors.some((c) => c.key === raw.color) ? raw.color : s.colors[0].key;
   const out = { key: s.key, model, length, color };
+  if (pinned) out.modelPinned = true;
   if (raw.edges && typeof raw.edges === 'object') out.edges = { back: normEdges(raw.edges.back, DEFAULT_EDGES.back), bottom: normEdges(raw.edges.bottom, DEFAULT_EDGES.bottom) };
   return out;
 }
@@ -101,7 +105,9 @@ export function suggestModel(system, frontHeight) {
 export function drawerSystemBox(sel, { LW, LT, height }) {
   const s = drawerSystem(sel?.key);
   if (!s) return null;
-  const model = s.models.find((m) => m.key === sel.model) ?? s.models[0];
+  // model „auto” — dobrany do wysokości frontu (bez wysokości — pierwszy)
+  const autoModel = s.models.find((m) => m.key === (height != null ? suggestModel(s, height) : s.models[0].key)) ?? s.models[0];
+  const model = (sel.model && s.models.find((m) => m.key === sel.model)) || autoModel;
   const fitting = s.lengths.filter((l) => l + s.depthMargin <= LT);
   const autoLength = fitting.length ? fitting[fitting.length - 1] : s.lengths[0];
   const NL = sel.length ?? autoLength;
@@ -111,6 +117,7 @@ export function drawerSystemBox(sel, { LW, LT, height }) {
   return {
     system: s,
     model,
+    autoModel,
     color: s.colors.find((c) => c.key === sel.color) ?? s.colors[0],
     NL,
     autoLength,
