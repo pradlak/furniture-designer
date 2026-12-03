@@ -65,7 +65,8 @@ import {
   DEFAULT_FRONT_GAP_V,
   FRONT_PART_MIN,
 } from '../model/furniture.js';
-import { t } from '../i18n.js';
+import { t, isEnglish } from '../i18n.js';
+import { cabinetDrawerRails } from '../model/drawerBoxes.js';
 
 // Inne korpusy o tej samej wysokości i głębokości — do skopiowania półek. Szerokość nie ma znaczenia
 // (półka idzie od boku do boku), np. przy podziale wnęki 2000 mm na trzy korpusy: 666 / 666 / 668.
@@ -1938,6 +1939,7 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
     let box = card.querySelector('.part-sketch');
     if (!svg) {
       box?.remove();
+      card.querySelector('.rail-drill')?.remove();
       return;
     }
     const sec = card.querySelector(`[data-section="${sectionOfPart(key)}"] > .section-body`);
@@ -1954,6 +1956,48 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
       else host.insertBefore(box, host.querySelector(':scope > .section-close')?.nextSibling ?? host.firstChild);
     }
     box.innerHTML = svg;
+    // bok korpusu — pod szkicem tabelka nawierceń pod prowadnice szuflad
+    let drill = card.querySelector('.rail-drill');
+    const html = key === 'left' || key === 'right' ? railDrillHtml(cabinet, key, project) : '';
+    if (!html) return drill?.remove();
+    if (!drill || drill.previousElementSibling !== box) {
+      drill?.remove();
+      drill = document.createElement('div');
+      drill.className = 'rail-drill';
+      box.after(drill);
+    }
+    drill.innerHTML = html;
+  }
+
+  // Nawiercenia pod prowadnice szuflad na boku korpusu: wysokość osi otworów od dolnej krawędzi boku i od wierzchu
+  // wieńca dolnego, pierwszy otwór od przedniej krawędzi, system i długość prowadnicy. Od najniższej szuflady.
+  function railDrillHtml(cabinet, key, project) {
+    const side = cabinetPanels(cabinet, project).find((p) => p.key === key && p.valid);
+    if (!side) return '';
+    const list = cabinetDrawerRails(cabinet, project)
+      .filter((b) => b.rail.y >= side.y && b.rail.y <= side.y + side.height)
+      .sort((a, b) => a.rail.y - b.rail.y);
+    if (!list.length) return '';
+    const f = (v) => String(round1(v)).replace('.', isEnglish() ? '.' : ',');
+    const rows = list
+      .map((b) => {
+        const r = b.rail;
+        const note = b.generic ? t('bez systemu — orientacyjnie') : r.verified === false ? t('{sys} — orientacyjnie, sprawdź w instrukcji', { sys: b.system }) : b.system;
+        return `<tr${b.generic || r.verified === false ? ' class="approx"' : ''}>
+          <td>${escapeHtml(b.name)}${b.inner && cabinet.fronts?.innerSpacers ? ` <small>${t('(na dystansie)')}</small>` : ''}<br><small>${escapeHtml(note)}</small></td>
+          <td class="num"><b>${f(r.y - side.y)}</b></td>
+          <td class="num">${f(r.fromTop)}</td>
+          <td class="num">${r.frontHole}</td>
+          <td class="num">${r.length}</td>
+        </tr>`;
+      })
+      .join('');
+    return `<div class="rail-drill-title">${t('Nawiercenia pod prowadnice szuflad (oś otworów)')}</div>
+      <table class="rail-drill-table">
+        <thead><tr><th>${t('Szuflada')}</th><th title="${t('Od dolnej krawędzi boku')}">${t('od dołu boku')}</th><th title="${t('Od wierzchu wieńca dolnego')}">${t('nad wieńcem')}</th><th title="${t('Pierwszy otwór od przedniej krawędzi boku')}">${t('1. otwór od przodu')}</th><th>${t('prowadnica')}</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div class="rail-drill-note">${t('Wymiary w mm. Lewy i prawy bok — te same wysokości.')}</div>`;
   }
 
   let lastFrontsKey = '';

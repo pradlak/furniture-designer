@@ -21,16 +21,28 @@ export function initMiniCabinet(store, ui) {
   win.innerHTML = `
     <div class="mini-canvas" title="${t('Przeciągnij — obróć, klik — zaznacz płytę')}"></div>
     <button type="button" class="mini-toggle" data-mini-fronts title="${t('Pokaż / schowaj fronty (żeby zaznaczyć płyty w środku)')}">${t('fronty')}</button>
-    <div class="mini-tip" hidden></div>`;
+    <div class="mini-tip" hidden></div>
+    <div class="mini-resize" title="${t('Przeciągnij — zmień rozmiar podglądu (dwuklik — rozmiar domyślny)')}"></div>`;
   document.body.appendChild(win);
   const box = win.querySelector('.mini-canvas');
   const tip = win.querySelector('.mini-tip');
-  const W = 300;
-  const H = 210;
+  // rozmiar okienka — zmieniany uchwytem w prawym dolnym rogu, zapamiętany w przeglądarce
+  const SIZE_KEY = 'miniCabinetSize';
+  const DEF_W = 300;
+  const DEF_H = 210;
+  const MIN_W = 180;
+  const MIN_H = 130;
+  let W = DEF_W;
+  let H = DEF_H;
+  try {
+    const s = JSON.parse(localStorage.getItem(SIZE_KEY) ?? 'null');
+    if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) [W, H] = [Math.max(MIN_W, s.w), Math.max(MIN_H, s.h)];
+  } catch {}
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(W, H);
+  win.style.width = `${W}px`;
   box.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
   scene.add(new THREE.AmbientLight(0xffffff, 1.6));
@@ -43,6 +55,41 @@ export function initMiniCabinet(store, ui) {
   controls.enablePan = false;
   const group = new THREE.Group();
   scene.add(group);
+  // nowy rozmiar (nie większy niż okno przeglądarki od miejsca okienka)
+  function resize(w, h, save = true) {
+    const r = win.getBoundingClientRect();
+    W = Math.round(Math.max(MIN_W, Math.min(w, window.innerWidth - r.left - 12)));
+    H = Math.round(Math.max(MIN_H, Math.min(h, window.innerHeight - r.top - 12)));
+    renderer.setSize(W, H);
+    win.style.width = `${W}px`;
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+    if (save) {
+      try {
+        localStorage.setItem(SIZE_KEY, JSON.stringify({ w: W, h: H }));
+      } catch {}
+    }
+  }
+  const grip = win.querySelector('.mini-resize');
+  grip.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    grip.setPointerCapture(e.pointerId);
+    const from = { x: e.clientX, y: e.clientY, w: W, h: H };
+    win.classList.add('resizing');
+    const move = (ev) => resize(from.w + ev.clientX - from.x, from.h + ev.clientY - from.y, false);
+    const up = () => {
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      grip.removeEventListener('pointercancel', up);
+      win.classList.remove('resizing');
+      resize(W, H);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+  });
+  grip.addEventListener('dblclick', () => resize(DEF_W, DEF_H));
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let showFronts = true;

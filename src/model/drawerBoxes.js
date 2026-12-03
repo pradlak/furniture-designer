@@ -40,6 +40,7 @@ export function cabinetDrawerBoxes(cabinet, project) {
         fromBottom: Math.round((y - base) * 10) / 10, // od spodu korpusu
         fromTop: Math.round((y - (base + tB)) * 10) / 10, // od wierzchu wieńca dolnego
         frontHole: box.system.rail.frontHole,
+        verified: box.system.rail.verified !== false, // false — położenie orientacyjne (do sprawdzenia w instrukcji)
         length: box.NL,
         xLeft: (left ? left.x + left.width : cabinet.x + tL) + sp, // lico, na którym jest prowadnica (bok albo dystans)
         xRight: (right ? right.x : cabinet.x + cabinet.width - tR) - sp,
@@ -73,7 +74,7 @@ export function cabinetDrawerRails(cabinet, project) {
   st.parts.forEach((part, index) => {
     if (part.type !== 'drawer' && part.type !== 'innerDrawer') return;
     const box = boxes.get(index);
-    if (box?.rail) return out.push({ index, name: box.name, inner: box.inner, rail: box.rail, generic: false });
+    if (box?.rail) return out.push({ index, name: box.name, inner: box.inner, rail: box.rail, generic: false, system: `${box.system.brand} ${box.system.name} ${box.model.key}` });
     const front = panels.find((p) => p.valid && p.part === index && p.opening?.drawer);
     if (!front) return;
     const inner = front.key.startsWith('idrawer-');

@@ -1,5 +1,5 @@
-// Systemy szuflad (metalowe boki + docinane samemu dno i plecy z płyty) — rejestr firm i modeli.
-// Na razie ATM Futura (katalog „System szuflad FUTURA”). Kolejny system: nowy wpis w DRAWER_SYSTEMS — reszta
+// Systemy szuflad (metalowe boki + docinane samemu dno, a plecy — z płyty albo stalowe) — rejestr firm i modeli.
+// ATM Futura (katalog „System szuflad FUTURA”) i Blum TANDEMBOX antaro. Kolejny system: nowy wpis w DRAWER_SYSTEMS — reszta
 // (wybór w okienku szuflady, wymiary dna i pleców, formatki, akcesoria, podgląd 3D) działa sama.
 //
 // Wzory (dla systemu): LW — szerokość wewnętrzna korpusu (między bokami), NL — długość prowadnic,
@@ -43,7 +43,37 @@ export const DRAWER_SYSTEMS = [
     ],
     loadKg: 40,
   },
+  {
+    // Blum TANDEMBOX antaro (katalog Blum: dno z płyty 16 mm LW − 75 × NL − 24, LT min. = NL + 3, NL 270–650).
+    // Plecy — stalowe, w komplecie (backType 'steel': nie ma ich w formatkach). Wysokości boków i minimalne
+    // wolne wysokości — wg katalogu; położenie prowadnic (rail) — jak w Futurze (system zgodny wymiarami),
+    // oznaczone verified: false — w programie z dopiskiem „sprawdź w instrukcji Blum”.
+    key: 'blum-tandembox-antaro',
+    brand: 'Blum',
+    name: 'TANDEMBOX antaro',
+    boardThickness: 16,
+    bottom: { widthOffset: 75, lengthOffset: 24 },
+    back: { widthOffset: 87 },
+    backType: 'steel',
+    depthMargin: 3,
+    rail: { axis: 34, frontHole: 37, verified: false },
+    lengths: [270, 300, 350, 400, 450, 500, 550, 600, 650],
+    colors: [
+      { key: 'SW', label: t('biały jedwabisty'), hex: '#f3f4f6' },
+      { key: 'OR', label: t('szary orion'), hex: '#6b7280' },
+    ],
+    models: [
+      { key: 'N', label: t('niska N (68)'), sideH: 68, backH: 63, minSpace: 89 },
+      { key: 'M', label: t('średnia M (83)'), sideH: 83, backH: 78, minSpace: 104 },
+      { key: 'K', label: t('wysoka K (115)'), sideH: 115, backH: 110, minSpace: 136 },
+      { key: 'D', label: t('bardzo wysoka D (203)'), sideH: 203, backH: 198, minSpace: 224 },
+    ],
+    loadKg: 30,
+  },
 ];
+
+// Kolor boków w podglądzie 3D (systemy bez hex — jasny, antracyt P32 — ciemny)
+export const systemColorHex = (color) => color?.hex ?? (color?.key === 'P32' ? '#4b5563' : '#f3f4f6');
 
 export const drawerSystem = (key) => DRAWER_SYSTEMS.find((s) => s.key === key) ?? null;
 export const systemLabel = (s) => (s ? `${s.brand} ${s.name}` : '');
@@ -86,7 +116,11 @@ export function drawerSystemBox(sel, { LW, LT, height }) {
     autoLength,
     sideH: model.sideH,
     bottom: { width: Math.round(LW - s.bottom.widthOffset), length: NL - s.bottom.lengthOffset, thickness: s.boardThickness, edges: normEdges(sel.edges?.bottom, DEFAULT_EDGES.bottom) },
-    back: { width: Math.round(LW - s.back.widthOffset), height: model.backH, thickness: s.boardThickness, edges: normEdges(sel.edges?.back, DEFAULT_EDGES.back) },
+    // steel — plecy stalowe z kompletu (nie do cięcia, bez obrzeża)
+    back:
+      s.backType === 'steel'
+        ? { steel: true, width: Math.round(LW - s.back.widthOffset), height: model.backH, thickness: 2, edges: [] }
+        : { width: Math.round(LW - s.back.widthOffset), height: model.backH, thickness: s.boardThickness, edges: normEdges(sel.edges?.back, DEFAULT_EDGES.back) },
     warnings,
   };
 }

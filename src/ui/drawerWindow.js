@@ -7,7 +7,7 @@ import { COLOR_PRESETS } from '../model/materials.js';
 import { FRONT_DECORS } from '../model/decor.js';
 import { panelSketch, pieceSketch } from './objectSketch.js';
 import { panelEdgeSet, projectSolids } from '../model/edges.js';
-import { DRAWER_SYSTEMS, DEFAULT_EDGES, drawerSystem, systemLabel, suggestModel } from '../model/drawerSystems.js';
+import { DRAWER_SYSTEMS, DEFAULT_EDGES, drawerSystem, systemLabel, suggestModel, systemColorHex } from '../model/drawerSystems.js';
 import { drawerBoxFor } from '../model/drawerBoxes.js';
 import { t } from '../i18n.js';
 
@@ -46,7 +46,7 @@ export function createDrawerWindow(store, ui) {
       <button type="button" data-dw-uncover title="${t('Wyjmij spod drzwi (własny front)')}">${t('⇲ Spod drzwi')}</button>
       <button type="button" data-dw-door-full title="${t('Drzwi przed tą szufladą przykryją też części pod i nad nimi (szuflady wewnętrzne, wolne miejsce)')}">${t('⇕ Drzwi na całą wysokość')}</button>
     </div>
-    <div class="bi-sec">${t('System szuflady')} <small>${t('(boki metalowe, dno i plecy do docięcia)')}</small></div>
+    <div class="bi-sec">${t('System szuflady')} <small>${t('(boki metalowe, dno do docięcia; plecy z płyty albo stalowe)')}</small></div>
     <label class="bi-field wide"><span>${t('System')}</span><select data-dw="system"><option value="">${t('— bez systemu (ogólne prowadnice)')}</option>${DRAWER_SYSTEMS.map((s) => `<option value="${s.key}">${escapeHtml(systemLabel(s))}</option>`).join('')}</select></label>
     <div class="dw-sys">
       <div class="dw-row">
@@ -165,7 +165,7 @@ export function createDrawerWindow(store, ui) {
       return mesh;
     };
     // front (czoło) z przodu, skrzynka za nim — szuflada lekko wysunięta
-    const sideMat = sysBox ? new THREE.MeshLambertMaterial({ color: sysBox.color.key === 'P32' ? '#4b5563' : '#f3f4f6' }) : side;
+    const sideMat = sysBox ? new THREE.MeshLambertMaterial({ color: systemColorHex(sysBox.color) }) : side;
     const board = new THREE.MeshLambertMaterial({ color: '#e7dcc6' });
     const r1 = (v) => Math.round(v);
     mk(w, h, ft, 0, 0, ft / 2, front, { id: 'front', name: panel.name, dims: `${r1(w)} × ${r1(h)} × ${r1(ft)} mm` });
@@ -179,7 +179,9 @@ export function createDrawerWindow(store, ui) {
     const botW = sysBox ? sysBox.bottom.width : boxW;
     const botL = sysBox ? sysBox.bottom.length : boxD;
     const th = sysBox ? sysBox.back.thickness : 16;
-    mk(backW, backH, th, 0, by - boxH / 2 + backH / 2 + th, -boxD + th / 2 + 4, board, { id: 'back', name: t('Plecy'), dims: `${backW} × ${backH} × ${th} mm${sysBox ? t(' — płyta do docięcia') : ''}`, w: backW, h: backH, t: th });
+    const steelBack = !!sysBox?.back.steel; // plecy stalowe z kompletu (TANDEMBOX)
+    const backT = steelBack ? 2 : th;
+    mk(backW, backH, backT, 0, by - boxH / 2 + backH / 2 + th, -boxD + backT / 2 + 4, steelBack ? sideMat : board, { id: 'back', name: t('Plecy'), dims: steelBack ? t('plecy stalowe {w} mm (w komplecie szuflady)', { w: backW }) : `${backW} × ${backH} × ${th} mm${sysBox ? t(' — płyta do docięcia') : ''}`, w: backW, h: backH, t: backT, steel: steelBack });
     mk(botW, th, botL, 0, by - boxH / 2 + th / 2, -botL / 2 - 4, board, { id: 'bottom', name: t('Dno'), dims: `${botW} × ${botL} × ${th} mm${sysBox ? t(' — płyta do docięcia') : ''}`, w: botW, h: botL, t: th });
     if (!inner) mk(Math.min(160, w * 0.35), 14, 22, 0, h * 0.3, ft + 11, new THREE.MeshLambertMaterial({ color: '#374151' })); // uchwyt
     const r = Math.max(w, h, boxD) * MM;
@@ -272,9 +274,9 @@ export function createDrawerWindow(store, ui) {
       fill('sysColor', sys.colors.map((c) => [c.key, c.label]), sel.color);
       win.querySelector('.dw-calc').innerHTML = box
         ? `<div><b>${t('Dno:')}</b> ${box.bottom.width} × ${box.bottom.length} × ${box.bottom.thickness} mm <small>(LW − ${sys.bottom.widthOffset} × NL − ${sys.bottom.lengthOffset})</small></div>
-           <div><b>${t('Plecy:')}</b> ${box.back.width} × ${box.back.height} × ${box.back.thickness} mm <small>(LW − ${sys.back.widthOffset})</small></div>
+           ${box.back.steel ? `<div><b>${t('Plecy:')}</b> ${t('stalowe, w komplecie szuflady (nie do cięcia) — szer. {w} mm', { w: box.back.width })} <small>(LW − ${sys.back.widthOffset})</small></div>` : `<div><b>${t('Plecy:')}</b> ${box.back.width} × ${box.back.height} × ${box.back.thickness} mm <small>(LW − ${sys.back.widthOffset})</small></div>`}
            <div>${t('<b>Boki:</b> metalowe H{h}, prowadnice {nl} mm · szer. wewn. korpusu LW {lw} mm', { h: box.sideH, nl: box.NL, lw: Math.round(box.LW) })}</div>
-           ${box.rail ? `<div class="dw-rail">${t('<b>Prowadnice (lewa i prawa):</b> oś otworów {top} mm nad wieńcem dolnym ({bottom} mm od spodu korpusu), pierwszy otwór {front} mm od przedniej krawędzi', { top: box.rail.fromTop, bottom: box.rail.fromBottom, front: box.rail.frontHole })}${cabinetSpacers(cabinet, inner) ? t(', na dystansach') : ''}${t(' — przerywana linia na bokach w widoku 3D')}</div>` : ''}
+           ${box.rail ? `<div class="dw-rail">${t('<b>Prowadnice (lewa i prawa):</b> oś otworów {top} mm nad wieńcem dolnym ({bottom} mm od spodu korpusu), pierwszy otwór {front} mm od przedniej krawędzi', { top: box.rail.fromTop, bottom: box.rail.fromBottom, front: box.rail.frontHole })}${cabinetSpacers(cabinet, inner) ? t(', na dystansach') : ''}${t(' — przerywana linia na bokach w widoku 3D')}${box.rail.verified === false ? ` <small class="dw-warn">${t('(wysokość orientacyjna — sprawdź w instrukcji {brand})', { brand: sys.brand })}</small>` : ''}</div>` : ''}
            ${box.warnings.map((w) => `<div class="dw-warn">⚠ ${escapeHtml(w)}</div>`).join('')}`
         : '';
     }
@@ -287,7 +289,7 @@ export function createDrawerWindow(store, ui) {
     win.querySelector('[data-dw-piece-back]').hidden = !piece;
     if (piece) {
       const sysNote = sysBox ? t('{sys}, prowadnice {nl} mm', { sys: `${sysBox.system.brand} ${sysBox.system.name} ${sysBox.model.key}`, nl: sysBox.NL }) : t('skrzynka przybliżona (bez systemu szuflady)');
-      const isBoard = piece.id === 'back' || piece.id === 'bottom';
+      const isBoard = (piece.id === 'back' && !piece.steel) || piece.id === 'bottom';
       const sides = piece.id === 'bottom' ? { top: t('tył'), bottom: t('przód'), left: t('lewo'), right: t('prawo') } : piece.id === 'back' ? { top: t('góra'), bottom: t('dół'), left: t('lewo'), right: t('prawo') } : { top: t('góra'), bottom: t('dół'), left: t('tył'), right: t('przód') };
       const pe = isBoard && sysBox ? sysBox[piece.id].edges : [];
       const sideNames = pe.map((k) => sides[k]).join(', ');

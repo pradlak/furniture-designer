@@ -5,7 +5,19 @@ import { createFilesDialog, svgToPng } from './filesDialog.js';
 import { mdfOrderItems, mdfOrderXlsx, mdfDrawingSvg } from '../model/mdfOrder.js';
 import { worktopItems, worktopXlsx, worktopDrawingSvg } from '../model/worktopOrder.js';
 import { saveFile } from './saveFile.js';
-import { t } from '../i18n.js';
+import { t, isEnglish } from '../i18n.js';
+
+// Flagi jako SVG (emoji flag Windows pokazuje jako litery „GB” / „PL”). Okrągłe, przycięte do koła.
+const FLAG_PL = `<svg viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="16" height="5" fill="#fff"/><rect y="5" width="16" height="5" fill="#dc143c"/></svg>`;
+const FLAG_EN = `<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><clipPath id="uk-flag-t"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#uk-flag-t)" stroke="#c8102e" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg>`;
+
+// Przełącznik języka: flaga bieżącej wersji (polska w polskiej, angielska w angielskiej);
+// klik przełącza na drugą (/en/ ↔ /). Projekt jest w localStorage wspólnym dla obu wersji, więc zostaje ten sam.
+function langSwitch() {
+  return isEnglish()
+    ? `<a class="lang-btn" href="/" hreflang="pl" title="English — kliknij, aby przełączyć na polski" aria-label="Wersja polska">${FLAG_EN}</a>`
+    : `<a class="lang-btn" href="/en/" hreflang="en" title="Polski — click to switch to English" aria-label="English version">${FLAG_PL}</a>`;
+}
 
 const VIEWS = [
   { key: 'perspective', label: '3D' },
@@ -64,6 +76,7 @@ export function createToolbar(root, store, viewer, { onHelp, onNew, onFeedback, 
         <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4 1 2-3.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
       </button>
       <button type="button" data-action="help" title="${t('Jak zacząć')}">?</button>
+      ${langSwitch()}
       <div class="user-slot" hidden></div>
     </div>
   `;

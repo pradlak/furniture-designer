@@ -112,7 +112,8 @@ function collectRows(project, parts, filter) {
       // „szuflady 2”, „szuflady wewnętrznej 1” (EN: „drawer 2”, „internal drawer 1”)
       const who = isEnglish() ? b.name.replace(/\s*\bfront\b/i, '').replace(/^./, (ch) => ch.toLowerCase()) : b.name.replace(/^(Front|Czoło)\s+/, '');
       add('body', t('Dno {who}', { who }), c.name, mat, piece(b.bottom.width, b.bottom.length, b.bottom.edges), names(b.bottom.edges, { top: t('tył'), bottom: t('przód'), left: t('lewa'), right: t('prawa') }), label, [c.id]);
-      add('body', t('Plecy {who}', { who }), c.name, mat, piece(b.back.width, b.back.height, b.back.edges), names(b.back.edges, { top: t('góra'), bottom: t('dół'), left: t('lewa'), right: t('prawa') }), label, [c.id]);
+      // plecy stalowe (np. TANDEMBOX) są w komplecie szuflady — nie do cięcia
+      if (!b.back.steel) add('body', t('Plecy {who}', { who }), c.name, mat, piece(b.back.width, b.back.height, b.back.edges), names(b.back.edges, { top: t('góra'), bottom: t('dół'), left: t('lewa'), right: t('prawa') }), label, [c.id]);
     }
   }
 
@@ -204,7 +205,9 @@ export function buildAccessories(project, cabinetIds, boardIds = null) {
     // szuflady z systemu — komplet szuflady (prowadnice, boki, mocowania) zamiast samych prowadnic
     const boxes = cabinetDrawerBoxes(c, project);
     for (const b of boxes) {
-      const name = t('Szuflada {system}, L-{nl}, {color} (komplet)', { system: `${b.system.brand} ${b.system.name} ${b.model.key} ${b.model.label.split(' ').pop()}`, nl: b.NL, color: b.color.label });
+      const name =
+        t('Szuflada {system}, L-{nl}, {color} (komplet)', { system: `${b.system.brand} ${b.system.name} ${b.model.key} ${b.model.label.split(' ').pop()}`, nl: b.NL, color: b.color.label }) +
+        (b.back.steel ? t(' + plecy stalowe {w} mm', { w: b.back.width }) : '');
       drawerSets.set(name, (drawerSets.get(name) ?? 0) + 1);
     }
     slides += panels.filter((p) => p.opening?.drawer).length - boxes.length;

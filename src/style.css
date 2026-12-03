@@ -643,6 +643,19 @@ body.resizing .viewport { pointer-events: none; }
 }
 .help-group .feedback-btn:hover { background: var(--accent); color: #fff; }
 .help-group .feedback-btn svg { flex-shrink: 0; }
+/* przełącznik języka — okrągła flaga (wersja angielska / polska) */
+.help-group .lang-btn {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.help-group .lang-btn svg { display: block; width: 100%; height: 100%; }
+.help-group .lang-btn:hover,
+.help-group .lang-btn:focus-visible { box-shadow: 0 0 0 2px var(--accent); outline: none; }
 .welcome-overlay {
   position: fixed;
   inset: 0;
@@ -1348,6 +1361,17 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 .bi-field small { position: absolute; right: 5px; bottom: 4px; font-size: 10px; color: var(--muted); pointer-events: none; }
 .bi-field.wide { margin-bottom: 4px; }
 .bi-sketch { border: 1px solid var(--border); border-radius: 6px; background: #fafbfc; padding: 2px; }
+/* bok korpusu: tabelka nawierceń pod prowadnice szuflad (pod szkicem boku) */
+.rail-drill { margin: 6px 0 4px; font-size: 12px; }
+.rail-drill-title { font-weight: 600; margin-bottom: 4px; }
+.rail-drill-table { width: 100%; border-collapse: collapse; }
+.rail-drill-table th { font-weight: 500; font-size: 11px; color: var(--muted); text-align: right; padding: 2px 4px; border-bottom: 1px solid var(--border); }
+.rail-drill-table th:first-child { text-align: left; }
+.rail-drill-table td { padding: 3px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.rail-drill-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rail-drill-table td small { color: var(--muted); }
+.rail-drill-table tr.approx td small { color: #b45309; }
+.rail-drill-note { margin-top: 4px; font-size: 11px; color: var(--muted); }
 .bi-sketch .bi-board { fill: #f3e8d5; stroke: #6b7280; stroke-width: 1; }
 .bi-sketch .bi-hole { fill: #fff; stroke: #374151; stroke-width: 1; }
 .bi-sketch .bi-mount { fill: rgba(37, 99, 235, 0.15); stroke: #2563eb; stroke-width: 1; stroke-dasharray: 3 2; }
@@ -1723,6 +1747,17 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 .mini-toggle:hover { opacity: 1; }
 .mini-toggle.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .mini-tip { position: absolute; z-index: 2; padding: 2px 6px; font-size: 11px; background: rgba(17, 24, 39, 0.85); color: #fff; border-radius: 4px; pointer-events: none; white-space: nowrap; }
+/* uchwyt zmiany rozmiaru (prawy dolny róg); po najechaniu — przerywany obrys pokazuje granice okienka */
+.mini-window:not(.drawer-mini) { border-radius: 6px; outline: 1px dashed transparent; transition: outline-color 0.15s; }
+.mini-window:not(.drawer-mini):hover,
+.mini-window.resizing { outline-color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.mini-resize {
+  position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; touch-action: none;
+  opacity: 0; transition: opacity 0.15s;
+  background: linear-gradient(135deg, transparent 45%, var(--muted) 45%, var(--muted) 55%, transparent 55%, transparent 70%, var(--muted) 70%, var(--muted) 80%, transparent 80%);
+}
+.mini-window:hover .mini-resize,
+.mini-window.resizing .mini-resize { opacity: 0.8; }
 .bi-sketch .bi-band { stroke: #b45309; stroke-width: 3.5; stroke-linecap: round; } /* oklejona krawędź */
 .bi-sketch .bi-side { font-size: 10px; fill: #6b7280; font-style: italic; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 
