@@ -7,6 +7,9 @@ import { t } from '../i18n.js';
 export const MATERIAL_TYPES = [
   { key: 'chipboard', label: t('Płyta meblowa (laminowana)') },
   { key: 'mdf', label: t('MDF lakierowany') },
+  // fornir naturalny na płycie (wiórowej albo MDF) — na fronty i blendy; frame — doklejka z litego drewna
+  // na krawędziach (ramka widoczna na licu), 0 — bez doklejki (krawędzie fornirowane / lakierowane u producenta)
+  { key: 'veneer', label: t('Fornir') },
   { key: 'hdf', label: 'HDF' },
   { key: 'worktop', label: t('Blat') },
   { key: 'other', label: t('Inny') },
@@ -18,6 +21,12 @@ export const DEFAULT_EDGE_BANDING = 0.8;
 
 // Kolor obrzeża materiału (domyślnie taki sam jak płyta).
 export const edgeColorOf = (material) => material.edgeColor ?? material.color;
+
+// Fornir: domyślna szerokość ramki z litego drewna (mm, widoczna na licu) i ustawienia nowego materiału.
+export const DEFAULT_VENEER_FRAME = 10;
+export const VENEER_DEFAULTS = { thickness: 20, color: '#d9b98a', texture: 'wood', edgeBanding: 0, edgeColor: null, frame: DEFAULT_VENEER_FRAME };
+// Szerokość ramki (doklejki) materiału; 0 — bez ramki (inne rodzaje płyt).
+export const veneerFrameOf = (material) => (material?.type === 'veneer' ? (material.frame ?? DEFAULT_VENEER_FRAME) : 0);
 
 // Kolor krawędzi BEZ obrzeża: płyta meblowa i HDF mają laminat tylko na licach, a w krawędzi widać
 // brązowy rdzeń; MDF lakierowany i blat mają wykończone także krawędzie (kolor płyty).
@@ -31,6 +40,11 @@ export function defaultMaterials() {
     { id: 'mat-white-16', name: t('Płyta biała 16'), type: 'chipboard', thickness: 16, color: '#f2f2ef', edgeBanding: DEFAULT_EDGE_BANDING, edgeColor: null },
     // kolor MDF wybiera się osobno przy blendach i frontach (np. kaszmirowy) — tu tylko kolor domyślny
     { id: 'mat-mdf-green', name: t('MDF lakierowany 18'), type: 'mdf', thickness: 18, color: '#5f7f5c', edgeBanding: 0 },
+    // fornir dębowy 20 mm na płycie wiórowej, ramka z doklejki dębowej 10 albo 20 mm, lakier bezbarwny półmat — na fronty i blendy
+    { id: 'mat-veneer-oak', name: t('Fornir dąb 20 (doklejka 10 mm)'), type: 'veneer', ...VENEER_DEFAULTS },
+    { id: 'mat-veneer-oak-20', name: t('Fornir dąb 20 (doklejka 20 mm)'), type: 'veneer', ...VENEER_DEFAULTS, frame: 20 },
+    // MDF 19 mm fornirowany dębem, lakier mat, bez doklejki — klasyczna ramka to frez dekoracyjny „Ramka” na froncie
+    { id: 'mat-veneer-mdf-19', name: t('Fornir dąb na MDF 19 (pod frez ramki)'), type: 'veneer', ...VENEER_DEFAULTS, thickness: 19, color: '#c8a27a', frame: 0 },
     { id: 'mat-hdf', name: t('HDF biały 3'), type: 'hdf', thickness: 3, color: '#ecebe6', edgeBanding: 0 },
     { ...DEFAULT_WORKTOP },
   ];
@@ -128,8 +142,10 @@ export function normalizeColor(raw) {
 // Materiał w wybranym kolorze: kolor płyty i obrzeża, nazwa z kolorem; bez koloru — materiał bez zmian.
 export function withColor(material, color) {
   if (!color) return material;
-  // kolor jednolity zdejmuje fakturę materiału, dekor (np. dąb) ją ustawia
-  return { ...material, color: color.hex, texture: color.texture ?? null, edgeColor: null, colorName: color.name, name: `${material.name} — ${color.name}` };
+  // kolor jednolity zdejmuje fakturę materiału, dekor (np. dąb) ją ustawia; fornir ma zawsze słoje
+  // (kolor to bejca / lakier na drewnie naturalnym)
+  const texture = color.texture ?? (material.type === 'veneer' ? 'wood' : null);
+  return { ...material, color: color.hex, texture, edgeColor: null, colorName: color.name, name: `${material.name} — ${color.name}` };
 }
 
 // Materiały korpusu: body — korpus, shelf — półki (domyślnie jak korpus, np. korpus 18 mm, półki 16 mm),
@@ -180,6 +196,7 @@ export function normalizeMaterials(raw) {
       edgeBanding: num(m.edgeBanding, 0, 0, 5),
       edgeColor: typeof m.edgeColor === 'string' && /^#[0-9a-f]{6}$/i.test(m.edgeColor) ? m.edgeColor : null,
       ...(isTexture(m.texture) ? { texture: m.texture } : {}),
+      ...(m.type === 'veneer' ? { frame: num(m.frame, DEFAULT_VENEER_FRAME, 0, 50) } : {}),
       // materiał zapisany na koncie (biblioteka) — identyfikator na koncie, do aktualizacji
       ...(typeof m.cloudId === 'string' && /^[\w-]{1,40}$/.test(m.cloudId) ? { cloudId: m.cloudId } : {}),
     }));

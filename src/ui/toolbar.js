@@ -242,7 +242,7 @@ const fileSafe = (s) => s.replace(/[^\p{L}\p{N}_-]+/gu, '_');
 function downloadMeblePl(project, parts, filter = {}) {
   const files = cutListMeblePl(project, { parts, filter });
   if (!files.length) {
-    alert(t('Wśród wybranych elementów, mebli i materiałów nie ma płyt meblowych (laminowanych) ani HDF. Fronty i blendy z MDF lakierowanego zapiszesz w formacie „Fronty i blendy MDF”.'));
+    alert(t('Wśród wybranych elementów, mebli i materiałów nie ma płyt meblowych (laminowanych) ani HDF. Fronty i blendy z MDF lakierowanego i z forniru zapiszesz w formacie „Fronty i blendy (MDF, fornir)”.'));
     return;
   }
   const bad = files.flatMap((f) => f.outOfRange);
@@ -274,13 +274,13 @@ function downloadMeblePl(project, parts, filter = {}) {
 function downloadMdfOrder(project) {
   const items = mdfOrderItems(project);
   if (!items.length) {
-    alert(t('Projekt nie ma frontów ani blend z MDF lakierowanego. Fronty i blendy z płyty meblowej są w eksporcie do meble.pl.'));
+    alert(t('Projekt nie ma frontów ani blend z MDF lakierowanego ani z forniru. Fronty i blendy z płyty meblowej są w eksporcie do meble.pl.'));
     return;
   }
   const base = safeName(project, t('projekt'));
   filesDialog ??= createFilesDialog();
   filesDialog.show({
-    title: t('Fronty i blendy z MDF lakierowanego'),
+    title: t('Fronty i blendy z MDF lakierowanego i z forniru'),
     zipName: `${base}_${t('fronty_MDF')}.zip`,
     intro: t(
       'Lista w Excelu (wymiary, kolor, frezy, współrzędne otworów) i rysunek każdej pozycji z otworami pod uchwyty i zawiasy — do dołączenia do zamówienia, np. w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>. Rodzaj frontu i frezu wybierasz u producenta, wymiary przepisujesz z listy.',

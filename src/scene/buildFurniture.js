@@ -5,7 +5,7 @@ import { MM, toScene } from './units.js';
 import { cabinetPanels, cabinetIssues, cabinetLegs, legHeight, HANDLE_GROOVE_SIZE, cabinetBounds, frontParts, frontSlots, doorSpan, INNER_SPACER } from '../model/furniture.js';
 import { frontBoundaries, drawerResizeHandle, drawerMoveHandle } from '../model/frontEdit.js';
 import { trimSegments, trimIssues, trimAllowance, trimBox } from '../model/trims.js';
-import { trimMaterial, edgeColorOf, coreColorOf } from '../model/materials.js';
+import { trimMaterial, edgeColorOf, coreColorOf, veneerFrameOf } from '../model/materials.js';
 import { projectSolids, panelEdgeSet, trimEdgeSet, TRIM_THICKNESS_AXIS } from '../model/edges.js';
 import { buildCabinetDimensions, buildPartDimensions, buildTotalDimensions, buildClearanceDimensions } from './furnitureDims.js';
 import { decorSegments } from '../model/decor.js';
@@ -48,6 +48,52 @@ function addEdgeBanding(group, box, keys, band, color, materialFor, space, panel
   }
 }
 
+// Fornir z doklejką: ramka z litego drewna widoczna na obu licach płyty — listwy o szerokości doklejki wzdłuż
+// krawędzi, ze słojami wzdłuż listwy (pionowe na bokach, poziome u góry i u dołu), w odcieniu nieco innym niż
+// fornir, i cienka ciemna linia styku doklejki z fornirem. Rysowane tuż przed licami.
+const VENEER_SEAM = 1.5; // mm — linia styku (do widoku)
+const FACE_LAYER = 0.6; // mm — grubość nakładki na licu
+function addVeneerFrame(group, box, thicknessAxis, material, materialFor, space, panelKey = null) {
+  const f = veneerFrameOf(material);
+  const [ua, va] = ['x', 'y', 'z'].filter((a) => a !== thicknessAxis);
+  const U = box[DIMS[ua]];
+  const V = box[DIMS[va]];
+  if (!f || U <= 2 * (f + VENEER_SEAM) || V <= 2 * (f + VENEER_SEAM)) return;
+  const base = new THREE.Color(material.color);
+  // lite drewno — ta sama faktura co fornir, odrobinę jaśniejsze (inny kawałek drewna)
+  const frameMat = materialFor(`#${base.clone().lerp(new THREE.Color('#ffffff'), 0.08).getHexString()}`, material.texture ?? 'wood');
+  const seamMat = materialFor(`#${base.clone().multiplyScalar(0.4).getHexString()}`);
+  const T = DIMS[thicknessAxis];
+  const rect = (u0, v0, du, dv, outside, mat) => {
+    const b = { x: box.x, y: box.y, z: box.z, width: box.width, height: box.height, depth: box.depth };
+    b[ua] = box[ua] + u0;
+    b[DIMS[ua]] = du;
+    b[va] = box[va] + v0;
+    b[DIMS[va]] = dv;
+    b[thicknessAxis] = outside ? box[thicknessAxis] + box[T] : box[thicknessAxis] - FACE_LAYER;
+    b[T] = FACE_LAYER;
+    const geometry = new THREE.BoxGeometry(b.width * MM, b.height * MM, b.depth * MM);
+    if (mat === frameMat) scaleBoxUVs(geometry, b.width, b.height, b.depth); // słoje wzdłuż listwy
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.position.set(...toScene(b.x + b.width / 2, b.y + b.height / 2, b.z + b.depth / 2, space));
+    mesh.userData.panelKey = panelKey;
+    group.add(mesh);
+  };
+  const s = VENEER_SEAM;
+  for (const outside of [false, true]) {
+    // doklejka: pasy góra / dół na całą długość, boki między nimi
+    rect(0, 0, U, f, outside, frameMat);
+    rect(0, V - f, U, f, outside, frameMat);
+    rect(0, f, f, V - 2 * f, outside, frameMat);
+    rect(U - f, f, f, V - 2 * f, outside, frameMat);
+    // linia styku z fornirem
+    rect(f, f, U - 2 * f, s, outside, seamMat);
+    rect(f, V - f - s, U - 2 * f, s, outside, seamMat);
+    rect(f, f + s, s, V - 2 * f - 2 * s, outside, seamMat);
+    rect(U - f - s, f + s, s, V - 2 * f - 2 * s, outside, seamMat);
+  }
+}
+
 // Bryła wypukła (ściany jako wielokąty w mm, układ przestrzeni) → geometria Three.js w scenie.
 function solidGeometry(faces, space) {
   const positions = [];
@@ -77,7 +123,8 @@ function addMilling(group, p, materialFor, space) {
     group.add(mesh);
   };
   // Frez dekoracyjny: odcinki wzoru (model/decor.js) jako cienkie rowki na licu, obrócone wzdłuż odcinka.
-  const decorMat = materialFor(shade(0.75));
+  // na dekorze z fakturą (np. słoje drewna) rowek musi być wyraźnie ciemniejszy, inaczej ginie w słojach
+  const decorMat = materialFor(shade(p.material.texture ? 0.4 : 0.75));
   const opts = { margin: m.decorMargin, spacing: m.decorSpacing, gap: m.decorGap };
   for (const [ax, ay, bx, by] of decorSegments(m.decor, p.width, p.height, opts)) {
     const len = Math.hypot(bx - ax, by - ay);
@@ -728,6 +775,7 @@ export function buildFurniture(project, selectedIds = new Set(), selectedFronts 
       mesh.userData.panelKey = p.key; // np. „shelf-…” — półkę można przeciągać w pionie
       target.add(mesh);
       addMilling(target, p, materialFor, project.space);
+      addVeneerFrame(target, p, p.thicknessAxis, material, materialFor, project.space, p.key);
       addHandle(target, p, project.space);
       if (p.opening?.drawer) addDrawerBox(target, p, cabinet, cabPanels, project.space);
       if (p.hinges?.length) addHinges(target, cabinetGroup, p, cabPanels, project.space, selectedIds.has(cabinet.id) || selectedFronts.has(`${cabinet.id}:${p.key}`), selectedHinge?.cabinetId === cabinet.id && selectedHinge.key === p.key ? selectedHinge.index : null);
@@ -813,6 +861,7 @@ export function buildFurniture(project, selectedIds = new Set(), selectedFronts 
       mesh.position.set(...toScene(box.x + box.width / 2, box.y + box.height / 2, box.z + box.depth / 2, project.space));
       mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geometry), edgeMat));
       trimGroup.add(mesh);
+      addVeneerFrame(trimGroup, box, TRIM_THICKNESS_AXIS[trim.type], tm, materialFor, project.space);
       // zapas: z lewej na pierwszym odcinku, z prawej na ostatnim
       addAllowance(trimGroup, box, i === 0 ? a.min : 0, i === segments.length - 1 ? a.max : 0, project.space);
     });

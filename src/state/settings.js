@@ -3,7 +3,8 @@
 // Gdy przeglądarka nie pozwala na zapis, działają do odświeżenia strony.
 //
 //  highlight — kolor zaznaczonych elementów w 3D (korpus, front, blenda, nóżki),
-//  units     — jednostki w wymiarach na widoku 3D (mm / cm / m).
+//  units     — jednostki w wymiarach na widoku 3D (mm / cm / m),
+//  hiddenWarnings — rodzaje ostrzeżeń ukryte przyciskiem „Rozumiem, nie pokazuj więcej” (np. 'wideDoor').
 
 import { t } from '../i18n.js';
 
@@ -21,13 +22,16 @@ export const UNITS = [
   { key: 'cm', label: t('centymetry (cm)') },
   { key: 'm', label: t('metry (m)') },
 ];
-export const DEFAULT_SETTINGS = { highlight: '#22c55e', units: 'mm' };
+export const DEFAULT_SETTINGS = { highlight: '#22c55e', units: 'mm', hiddenWarnings: [] };
 
 // Ustawienia z zapisu (przeglądarka, konto) → tylko poprawne wartości, reszta domyślna.
 export function normalizeSettings(raw) {
   return {
     highlight: /^#[0-9a-f]{6}$/i.test(raw?.highlight ?? '') ? raw.highlight.toLowerCase() : DEFAULT_SETTINGS.highlight,
     units: UNITS.some((u) => u.key === raw?.units) ? raw.units : DEFAULT_SETTINGS.units,
+    hiddenWarnings: Array.isArray(raw?.hiddenWarnings)
+      ? [...new Set(raw.hiddenWarnings.filter((k) => typeof k === 'string' && /^\w{1,40}$/.test(k)))].slice(0, 50)
+      : [],
   };
 }
 
@@ -54,6 +58,10 @@ export function setSettings(patch, meta = {}) {
   }
   listeners.forEach((fn) => fn(current, meta));
 }
+
+// Ostrzeżenia, których osoba nie ukryła.
+export const visibleWarnings = (items) => items.filter((w) => !current.hiddenWarnings.includes(w.key));
+export const hideWarning = (key) => setSettings({ hiddenWarnings: [...current.hiddenWarnings, key] });
 
 export function onSettingsChange(fn) {
   listeners.add(fn);

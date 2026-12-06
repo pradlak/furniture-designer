@@ -19,6 +19,7 @@ import { trimMaterial } from '../model/materials.js';
 import { escapeHtml, numberField, readNumberInput, setIfNotFocused, round1, commitEmptyAsZero, scrollIntoPanel, ICON_TRASH } from './dom.js';
 import { setEye, materialSelect, colorPicker, readColorInput, syncColorPicker } from './widgets.js';
 import { renderSideBlendCard, updateSideBlendCard } from './sideBlends.js';
+import { panelInfoMenu } from './panelInfo.js';
 import { renderBoardFeatures, syncBoardFeatures, readFeatureInput, readFeatureClick, applyFeatureChange } from './boardFeaturesEditor.js';
 import { createCardCollapse, COLLAPSE_BUTTON, COLLAPSE_ALL_BUTTONS } from './collapsible.js';
 import { markInspectorCard } from './inspectorCard.js';
@@ -388,6 +389,22 @@ export function createTrimsPanel(root, store, ui, { mode = 'blends' } = {}) {
       const blendKeys = cab ? new Set(cabinetPanels(cab, project).filter((p) => p.group === 'blend').map((p) => `${cab.id}:${p.key}`)) : new Set();
       const sidePicked = picked.some((id) => blendKeys.has(id));
       el.classList.toggle('related', el.dataset.id === selected?.id || sidePicked);
+      // wymiary zaznaczonych w 3D blend / paneli / cokołów bocznych tego korpusu
+      const info = el.querySelector('.side-picked');
+      if (info) {
+        const boxes = picked
+          .filter((id) => blendKeys.has(id))
+          .map((id) => panelInfoMenu(store, el.dataset.id, id.slice(el.dataset.id.length + 1)))
+          .filter(Boolean)
+          .map(
+            (m) => `<div class="side-picked-item"><b>${escapeHtml(m.title.split(' · ').slice(1).join(' · '))}</b>${m.items
+              .filter((i) => i.info)
+              .map((i) => `<div>${i.icon ? `<span class="sp-icon">${i.icon}</span> ` : ''}${escapeHtml(i.label)}</div>`)
+              .join('')}</div>`,
+          );
+        info.innerHTML = boxes.join('');
+        info.hidden = !boxes.length;
+      }
     });
     const target = root.querySelector('.add-target');
     if (!target) return;
@@ -405,7 +422,9 @@ export function createTrimsPanel(root, store, ui, { mode = 'blends' } = {}) {
   const updateCabinet = (id, fn) =>
     store.set((p) => ({ ...p, furniture: p.furniture.map((c) => (c.id === id ? fn(c) : c)) }));
   // Zmiana blendy / panelu bocznego — korpusy w pełnym rzędzie robią jej miejsce (model/layout.js).
-  const updateCabinetRow = (id, fn) => store.set((p) => updateCabinetKeepingRow(p, id, fn));
+  // Zmiany blend bocznych nie zmieniają rozmiaru korpusów, chyba że inaczej by się nie zmieściły
+  // (np. nowa blenda w pełnym rzędzie). Usunięcie blendy zostawia wolne miejsce — korpus sam się nie poszerza.
+  const updateCabinetRow = (id, fn) => store.set((p) => updateCabinetKeepingRow(p, id, fn, { fill: false }));
 
   root.addEventListener('input', (e) => {
     const input = e.target;
@@ -414,7 +433,20 @@ export function createTrimsPanel(root, store, ui, { mode = 'blends' } = {}) {
     if (color) {
       const sideId = input.closest('[data-kind="side-blends"]')?.dataset.id;
       const trimId = input.closest('[data-kind="trim"]')?.dataset.id;
-      if (sideId) updateCabinet(sideId, (c) => setPath(c, color.path, color.value));
+      // kolor blend bocznych dotyczy wszystkich — znikają kolory wybrane dla pojedynczych blend / paneli
+      // (menu prawego przycisku), inaczej taka płyta nie reagowałaby na zmianę
+      if (sideId) {
+        updateCabinet(sideId, (c) => {
+          const next = setPath(c, color.path, color.value);
+          if (color.path !== 'colors.blend') return next;
+          const overrides = Object.fromEntries(
+            Object.entries(c.panelOverrides ?? {})
+              .map(([k, o]) => [k, k.startsWith('front-') || k.startsWith('idrawer-') ? o : (({ color: _c, ...rest }) => rest)(o ?? {})])
+              .filter(([, o]) => o && Object.keys(o).length),
+          );
+          return { ...next, panelOverrides: overrides };
+        });
+      }
       else if (trimId) updateTrim(trimId, (t) => setPath(t, color.path, color.value));
       return;
     }
@@ -427,6 +459,8 @@ export function createTrimsPanel(root, store, ui, { mode = 'blends' } = {}) {
         if (value === undefined) return;
       }
       const project = store.get(); // do szerokości nowej blendy (wolne miejsce obok korpusu)
+      // materiał blend (np. grubszy fornir) — nigdy nie zmienia rozmiaru korpusu
+      if (input.dataset.f === 'blendMaterialId') return updateCabinet(cabinetId, (c) => setPath(c, 'blendMaterialId', value));
       updateCabinetRow(cabinetId, (c) => setSideBlendField(c, input.dataset.f, value, project));
       return;
     }

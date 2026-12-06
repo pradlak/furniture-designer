@@ -97,6 +97,7 @@ export function renderSideBlendCard(cabinet, project) {
         <span class="side-blends-sum"></span>
       </div>
       <div class="side-blend-material" title="${t('Materiał blend bocznych, paneli bocznych i cokołów bocznych tego korpusu (ten sam co „Materiał blend” w karcie korpusu)')}">${materialSelect(t('Materiał blend'), 'blendMaterialId', project)}${colorPicker(t('Kolor blend'), 'colors.blend')}</div>
+      <div class="side-picked" hidden></div>
       <div class="side-blend-pair">${sideFields('left')}${sideFields('right')}</div>
     </div>`;
 }

@@ -84,7 +84,13 @@ const decorAdd = createDecorAddWindow(document.getElementById('decor-add-panel')
 });
 ui.subscribe((st) => decorAdd.setOpen(st.panelWin === 'decor'));
 document.addEventListener('click', (e) => {
-  if (e.target.closest?.('[data-side-close]')) ui.set({ ...ui.get(), sideBlendsFor: null }); // ✕ okienka blend bocznych
+  // ✕ okienka blend bocznych — zamyka je i odznacza zaznaczone w 3D blendy / panele / cokoły boczne
+  // (inaczej zaznaczona blenda boczna od razu otwierałaby okienko z powrotem)
+  if (e.target.closest?.('[data-side-close]')) {
+    const st = ui.get();
+    const sidePick = (id) => /^[^:]+:(blend|wallPanel|sidePlinth)/.test(id) && !/^(trim|board|decor):/.test(id);
+    ui.set({ ...st, sideBlendsFor: null, selectedBlends: (st.selectedBlends ?? []).filter((id) => !sidePick(id)) });
+  }
 });
 const tabs = initTabs(document.getElementById('tabs'));
 const panelCollapse = initPanelCollapse(document.querySelector('.panel'), tabs); // zwijany lewy panel (pasek ikonek)
@@ -120,7 +126,7 @@ document.addEventListener(
     const select = e.target;
     if (!(select instanceof HTMLSelectElement) || select.value !== NEW_MATERIAL) return;
     const prev = store.get().materials.find((m) => m.id === materialBeforeNew.get(select));
-    const copy = prev ? { type: prev.type, thickness: prev.thickness, color: prev.color, edgeBanding: prev.edgeBanding, edgeColor: prev.edgeColor ?? null } : {};
+    const copy = prev ? { type: prev.type, thickness: prev.thickness, color: prev.color, edgeBanding: prev.edgeBanding, edgeColor: prev.edgeColor ?? null, ...(prev.texture ? { texture: prev.texture } : {}), ...(prev.type === 'veneer' ? { frame: prev.frame } : {}) } : {};
     const material = { ...createMaterial(), ...copy, name: t('Nowy materiał') };
     select.add(new Option(`${material.name} (${material.thickness} mm)`, material.id), select.querySelector(`option[value="${NEW_MATERIAL}"]`));
     select.value = material.id; // zdarzenie idzie dalej — panel zapisze wybór nowego materiału
@@ -364,6 +370,7 @@ const redraw = (refit = false) =>
   });
 tabs.onChange(() => redraw());
 onSettingsChange(() => redraw());
+onSettingsChange(() => furniturePanel.sync(store.get(), {})); // ukryte / przywrócone ostrzeżenia w kartach korpusów
 redraw();
 
 let lastOpenFronts = store.get().view?.openFronts === true;
@@ -549,4 +556,9 @@ document.addEventListener('focusin', (e) => {
   if (cur?.kind === selectedHole.kind && cur.id === selectedHole.id && cur.index === selectedHole.index) return;
   lastHole = `${selectedHole.kind}:${selectedHole.id}:${selectedHole.index}`; // karta już widoczna — bez przewijania
   ui.set({ ...ui.get(), selectedId: null, selectedIds: [], selectedFronts: [], selectedBlends: [], selectedHole });
+});
+
+// Opis programu (#o-projektancie) otwiera się jako okno nad aplikacją — Esc je zamyka.
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && location.hash === '#o-projektancie') location.hash = '';
 });

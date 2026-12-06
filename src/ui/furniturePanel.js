@@ -66,6 +66,7 @@ import {
   FRONT_PART_MIN,
 } from '../model/furniture.js';
 import { t, isEnglish } from '../i18n.js';
+import { visibleWarnings, hideWarning } from '../state/settings.js';
 import { cabinetDrawerRails } from '../model/drawerBoxes.js';
 
 // Inne korpusy o tej samej wysokości i głębokości — do skopiowania półek. Szerokość nie ma znaczenia
@@ -236,6 +237,18 @@ function frontLayoutSvg(cabinet, panels) {
   }
   return `<svg viewBox="${-pad} ${-pad} ${W + 2 * pad} ${H + 2 * pad}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${t('Układ frontów')}">${parts.join('')}</svg>`;
 }
+
+// Ustawienia pojedynczych płyt bez pola `field` (np. własnego frezu albo koloru) w płytach, dla których
+// which(klucz) — prawda (puste wpisy znikają).
+function withoutOverride(overrides, field, which = () => true) {
+  return Object.fromEntries(
+    Object.entries(overrides ?? {})
+      .map(([k, o]) => [k, which(k) ? (({ [field]: _x, ...rest }) => rest)(o ?? {}) : o])
+      .filter(([, o]) => o && Object.keys(o).length),
+  );
+}
+const withoutFrontDecor = (overrides) => withoutOverride(overrides, 'decor');
+const isFrontKey = (k) => k.startsWith('front-') || k.startsWith('idrawer-');
 
 export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onShowWorktop } = {}) {
   let renderedKey = null;
@@ -565,6 +578,8 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
         </label>
         <span class="front-opt">${materialSelect(t('Materiał frontów'), 'frontMaterialId', project)}</span>
         <span class="front-opt">${colorPicker(t('Kolor frontów'), 'colors.front')}</span>
+        <p class="hint front-color-own" hidden><span></span>
+          <button type="button" class="link-button" data-clear-front-color>${t('usuń własne kolory')}</button></p>
         <div class="front-opt front-decor-row" title="${t('Ozdobne frezowanie lica frontu (zwykle MDF lakierowany)')}">
           <label class="field small">
             <span>${t('Frez dekoracyjny')}</span>
@@ -574,6 +589,8 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
           </label>
           <span class="front-decor-preview" aria-hidden="true"></span>
         </div>
+        <p class="hint front-decor-own" hidden><span></span>
+          <button type="button" class="link-button" data-clear-front-decor>${t('usuń własne frezy')}</button></p>
         <label class="field small front-decor-param" data-decor-field="decorMargin">
           <span><span class="param-label">${t('Odległość od krawędzi')}</span> <small>mm</small></span>
           <input type="number" step="1" min="${DECOR_LIMITS.min}" max="${DECOR_LIMITS.max}" data-f="fronts.decorMargin" />
@@ -1035,7 +1052,17 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
       }
       const frontPanels = cabinetPanels(c, project).filter((p) => p.key.startsWith('front-') && p.valid);
       // Frez dekoracyjny: pola parametrów wybranego wzoru (z ich nazwami) i podgląd na pierwszym froncie.
-      const decor = decorInfo(fr.decor ?? 'none');
+      // fronty z własnym frezem (menu prawego przycisku na froncie) — mają pierwszeństwo przed frezem korpusu
+      const ownDecor = Object.values(c.panelOverrides ?? {}).map((o) => o?.decor).filter(Boolean);
+      const ownColors = Object.entries(c.panelOverrides ?? {}).filter(([k, o]) => isFrontKey(k) && o?.color).length;
+      const colorRow = el.querySelector('.front-color-own');
+      colorRow.hidden = !anyFronts || !ownColors;
+      colorRow.querySelector('span').textContent = t('Własny kolor (ustawiony prawym przyciskiem na froncie) ma frontów: {n} — kolor frontów i materiału ich nie zmienia —', { n: ownColors });
+      const ownRow = el.querySelector('.front-decor-own');
+      ownRow.hidden = !anyFronts || !ownDecor.length;
+      ownRow.querySelector('span').textContent = t('Własny frez (ustawiony prawym przyciskiem na froncie) ma frontów: {n} —', { n: ownDecor.length });
+      // parametry (odległość od krawędzi…) są wspólne — pokazujemy je także dla własnego frezu frontu
+      const decor = decorInfo(fr.decor && fr.decor !== 'none' ? fr.decor : (ownDecor[0] ?? 'none'));
       el.querySelectorAll('.front-decor-param').forEach((label) => {
         const param = decor.params.find((x) => x.field === label.dataset.decorField);
         label.hidden = !anyFronts || !param;
@@ -1119,7 +1146,8 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
           ? t('Przesunięta na {actual} mm — na {wanted} mm nachodziłaby na półkę.', { actual: round1(actual), wanted: round1(wanted) })
           : '';
       });
-      const { errors: issues, warnings } = cabinetProblems(c, project);
+      const { errors: issues, warningItems } = cabinetProblems(c, project);
+      const warnings = visibleWarnings(warningItems);
       el.classList.toggle('has-issues', issues.length > 0);
       // Podsumowanie widoczne w zwiniętej karcie.
       el.querySelector('.card-sum').textContent =
@@ -1128,7 +1156,9 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
         (warnings.length ? ` · ⓘ ${warnings.length} ${warnings.length === 1 ? t('ostrzeżenie') : warnings.length < 5 ? t('ostrzeżenia') : t('ostrzeżeń')}` : '');
       el.querySelector('.issues').innerHTML =
         (issues.length ? issues.map((i) => `<li>${escapeHtml(i)}</li>`).join('') : `<li class="ok">${t('Mieści się w przestrzeni.')}</li>`) +
-        warnings.map((w) => `<li class="warn">ⓘ ${escapeHtml(w)}</li>`).join('');
+        warnings
+          .map((w) => `<li class="warn">ⓘ ${escapeHtml(w.text)} <button type="button" class="link-button" data-hide-warning="${w.key}" title="${t('Ukrywa ten rodzaj ostrzeżeń we wszystkich projektach — przywrócisz je w Ustawieniach')}">${t('Rozumiem, nie pokazuj więcej')}</button></li>`)
+          .join('');
 
       const panels = cabinetPanels(c, project);
       solids ??= projectSolids(project);
@@ -1243,6 +1273,23 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
   // Klik w korpus na mapce: zaznacza go (jak klik w 3D) i pokazuje jego kartę; Ctrl + klik — kilka korpusów.
   root.addEventListener('click', (e) => {
     {
+      const hideBtn = e.target.closest('[data-hide-warning]');
+      if (hideBtn) {
+        hideWarning(hideBtn.dataset.hideWarning);
+        return;
+      }
+      const clearColor = e.target.closest('[data-clear-front-color]');
+      const clearColorCab = clearColor?.closest('[data-kind="cabinet"]');
+      if (clearColor && clearColorCab) {
+        updateCabinet(clearColorCab.dataset.id, (c) => ({ ...c, panelOverrides: withoutOverride(c.panelOverrides, 'color', isFrontKey) }));
+        return;
+      }
+      const clearDecor = e.target.closest('[data-clear-front-decor]');
+      const clearCab = clearDecor?.closest('[data-kind="cabinet"]');
+      if (clearDecor && clearCab) {
+        updateCabinet(clearCab.dataset.id, (c) => ({ ...c, panelOverrides: withoutFrontDecor(c.panelOverrides) }));
+        return;
+      }
       const bulk = e.target.closest('[data-bulk-add]');
       const bulkCab = bulk?.closest('[data-kind="cabinet"]');
       if (bulk && bulkCab) {
@@ -1339,7 +1386,14 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
     if (color) {
       const ids = selectedCabinetIds(ui.get());
       const targets = ids.has(id) && ids.size > 1 ? ids : new Set([id]);
-      store.set((p) => ({ ...p, furniture: p.furniture.map((c) => (targets.has(c.id) ? setPath(c, color.path, color.value) : c)) }));
+      // kolor frontów / blend z karty dotyczy wszystkich — znikają kolory wybrane dla pojedynczych płyt
+      // (menu prawego przycisku), inaczej taki front nie reagowałby na zmianę
+      const which = color.path === 'colors.front' ? isFrontKey : color.path === 'colors.blend' ? (k) => !isFrontKey(k) : null;
+      const apply = (c) => {
+        const next = setPath(c, color.path, color.value);
+        return which ? { ...next, panelOverrides: withoutOverride(c.panelOverrides, 'color', which) } : next;
+      };
+      store.set((p) => ({ ...p, furniture: p.furniture.map((c) => (targets.has(c.id) ? apply(c) : c)) }));
       return;
     }
 
@@ -1516,6 +1570,12 @@ export function createFurniturePanel(root, store, ui, tabs, { onShowTrims, onSho
         const ids = new Set(linkedIds(field, id, p));
         return { ...p, furniture: p.furniture.map((c) => (ids.has(c.id) ? { ...c, [field]: value } : c)) };
       });
+      return;
+    }
+    if (field === 'fronts.decor') {
+      // Frez wspólny dla frontów korpusu — dotyczy wszystkich frontów: znika frez wybrany dla pojedynczych
+      // frontów (menu prawego przycisku), inaczej taki front nie reagowałby na zmianę.
+      updateCabinet(id, (c) => ({ ...setPath(c, field, value), panelOverrides: withoutFrontDecor(c.panelOverrides) }));
       return;
     }
     if (field === 'fronts.handle.position') {

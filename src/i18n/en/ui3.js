@@ -47,10 +47,10 @@ export default {
   'Nie udało się wczytać projektu: {error}': 'Could not open the project: {error}',
   'Wśród wybranych mebli i materiałów nie ma nic do eksportu — zmień wybór w okienku „Formatki”.':
     'There is nothing to export among the selected furniture and materials — change the selection in the “Cut list” window.',
-  'Wśród wybranych elementów, mebli i materiałów nie ma płyt meblowych (laminowanych) ani HDF. Fronty i blendy z MDF lakierowanego zapiszesz w formacie „Fronty i blendy MDF”.':
-    'There is no (melamine-faced) chipboard or HDF among the selected parts, furniture and materials. Save lacquered MDF fronts and fillers in the “MDF fronts and fillers” format.',
-  'Projekt nie ma frontów ani blend z MDF lakierowanego. Fronty i blendy z płyty meblowej są w eksporcie do meble.pl.':
-    'The project has no lacquered MDF fronts or fillers. Chipboard fronts and fillers are in the meble.pl export.',
+  'Wśród wybranych elementów, mebli i materiałów nie ma płyt meblowych (laminowanych) ani HDF. Fronty i blendy z MDF lakierowanego i z forniru zapiszesz w formacie „Fronty i blendy (MDF, fornir)”.':
+    'There is no (melamine-faced) chipboard or HDF among the selected parts, furniture and materials. Save lacquered MDF and veneer fronts and fillers in the “Fronts and fillers (MDF, veneer)” format.',
+  'Projekt nie ma frontów ani blend z MDF lakierowanego ani z forniru. Fronty i blendy z płyty meblowej są w eksporcie do meble.pl.':
+    'The project has no lacquered MDF or veneered fronts or fillers. Chipboard fronts and fillers are in the meble.pl export.',
   'Projekt nie ma blatów ani samodzielnych płyt (blatów, półek). Dodasz je w zakładce „Blaty i półki”.':
     'The project has no worktops or standalone boards (worktops, shelves). Add them under “Worktops and shelves”.',
   // nazwy plików do pobrania
@@ -75,7 +75,7 @@ export default {
   'wczytaj w rozkroju „{name}”': 'load in the “{name}” cutting service',
   '⚠ Formatki poza zakresem meble.pl (od {minLong} × {minShort} do {maxLong} × {maxShort} mm) — trzeba je zamówić inaczej albo zmienić:':
     '⚠ Cut pieces outside the meble.pl range (from {minLong} × {minShort} to {maxLong} × {maxShort} mm) — order them another way or change them:',
-  'Fronty i blendy z MDF lakierowanego': 'Lacquered MDF fronts and fillers',
+  'Fronty i blendy z MDF lakierowanego i z forniru': 'Lacquered MDF and veneer fronts and fillers',
   'Lista w Excelu (wymiary, kolor, frezy, współrzędne otworów) i rysunek każdej pozycji z otworami pod uchwyty i zawiasy — do dołączenia do zamówienia, np. w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>. Rodzaj frontu i frezu wybierasz u producenta, wymiary przepisujesz z listy.':
     'An Excel list (dimensions, colour, routing, hole coordinates) and a drawing of each item with holes for handles and hinges — to attach to your order, e.g. at <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>. Choose the front style and routing with the manufacturer and copy the dimensions from the list.',
   'Lista frontów i blend (Excel)': 'List of fronts and fillers (Excel)',
@@ -185,9 +185,11 @@ export default {
   '— zwykły tekst z tabulatorami, np. do programu do rozkroju': '— plain tab-separated text, e.g. for cutting-optimisation software',
   '— plik do wczytania w <a href="https://www.meble.pl/rozkroj,plyty-meblowe" target="_blank" rel="noopener">rozkroju na meble.pl</a>: wszystko z płyty meblowej (korpusy, a także fronty i blendy, jeśli są z płyty meblowej) i plecy HDF; osobny plik dla każdej płyty':
     '— a file to load into the <a href="https://www.meble.pl/rozkroj,plyty-meblowe" target="_blank" rel="noopener">meble.pl cutting service</a> (Polish board supplier): everything made of chipboard (cabinets, plus fronts and fillers if they are chipboard) and HDF back panels; a separate file for each board',
-  'Fronty i blendy MDF': 'MDF fronts and fillers',
-  '— elementy z MDF lakierowanego (np. do zamówienia w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>): lista w Excelu i rysunek każdego elementu z otworami pod uchwyty i zawiasy':
-    '— lacquered MDF parts (e.g. to order at <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>): an Excel list and a drawing of each part with holes for handles and hinges',
+  'Fronty i blendy (MDF, fornir)': 'Fronts and fillers (MDF, veneer)',
+  'Fronty i blendy': 'Fronts and fillers',
+  'Szerokość zawiera zapas na docięcie {mm} mm — element docina się na miejscu, przy montażu.': 'The width includes a {mm} mm trimming allowance — the part is trimmed on site during installation.',
+  '— elementy z MDF lakierowanego (np. do zamówienia w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>) i z forniru: lista w Excelu i rysunek każdego elementu z otworami pod uchwyty i zawiasy':
+    '— lacquered MDF parts (e.g. to order at <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>) and veneered parts: an Excel list and a drawing of each part with holes for handles and hinges',
   '— blaty na szafkach i samodzielne blaty i półki: lista w Excelu i rysunek każdej płyty z góry — wymiary, otwory i wycięcia (zlew, płyta grzewcza…), frezy krawędzi':
     '— worktops on cabinets and standalone worktops and shelves: an Excel list and a top-view drawing of each board — dimensions, holes and cut-outs (sink, hob…), edge profiles',
   'Ten format obejmuje zawsze cały projekt — poniższy wybór (rodzaje płyt, meble, materiały) go nie dotyczy.':

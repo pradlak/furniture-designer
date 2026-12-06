@@ -1,6 +1,7 @@
 import { HIGHLIGHT_PRESETS, UNITS, DEFAULT_SETTINGS, getSettings, setSettings, onSettingsChange } from '../state/settings.js';
 import { escapeHtml } from './dom.js';
 import { t } from '../i18n.js';
+import { WARNING_KINDS } from '../model/furniture.js';
 
 // Pola ustawień (kolor zaznaczenia w 3D, jednostki) — wspólne dla okienka „Ustawienia” (koło zębate, bez
 // logowania) i menu pod awatarem (po zalogowaniu). Zmiany działają od razu.
@@ -25,6 +26,11 @@ export function settingsFieldsHtml({ compact = false } = {}) {
         </select>
       </label>
       ${compact ? '' : `<p class="welcome-note">${t('Pola w panelach i lista formatek są zawsze w milimetrach.')}</p>`}
+    </fieldset>
+    <fieldset class="settings-group settings-hidden-warnings" hidden>
+      <legend>${t('Ukryte ostrzeżenia')}</legend>
+      <p class="welcome-note hidden-warnings-list"></p>
+      <button type="button" class="link-button" data-settings="show-warnings">${t('Pokazuj je znowu')}</button>
     </fieldset>`;
 }
 
@@ -37,11 +43,17 @@ export function bindSettingsFields(root) {
     if (custom) custom.value = s.highlight;
     const units = root.querySelector('[data-units]');
     if (units) units.value = s.units;
+    const box = root.querySelector('.settings-hidden-warnings');
+    if (box) {
+      box.hidden = !s.hiddenWarnings.length;
+      box.querySelector('.hidden-warnings-list').textContent = s.hiddenWarnings.map((k) => WARNING_KINDS[k] ?? k).join(', ');
+    }
   };
   root.addEventListener('click', (e) => {
     const swatch = e.target.closest('[data-highlight]');
     if (swatch) setSettings({ highlight: swatch.dataset.highlight });
     if (e.target.closest('[data-settings="reset"]')) setSettings({ ...DEFAULT_SETTINGS });
+    if (e.target.closest('[data-settings="show-warnings"]')) setSettings({ hiddenWarnings: [] });
   });
   root.addEventListener('input', (e) => {
     if (e.target.matches('[data-highlight-custom]')) setSettings({ highlight: e.target.value });

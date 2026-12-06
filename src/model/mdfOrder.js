@@ -1,13 +1,14 @@
 // Zamówienie elementów z MDF lakierowanego (np. w smartfronty.pl): fronty (z otworami pod uchwyty
 // i zawiasy, frezami) i blendy. Takich elementów meble.pl nie wytnie w rozkroju płyt — zamawia się je
-// osobno, wpisując wymiary ręcznie i dołączając rysunki z otworami.
+// osobno, wpisując wymiary ręcznie i dołączając rysunki z otworami. Tak samo fronty i blendy z forniru
+// z doklejką (zamawiane u producenta frontów fornirowanych).
 //
 // mdfOrderItems(project) → pozycje (jednakowe złączone, z numerem rysunku F1, F2… / B1, B2…),
 // mdfOrderXlsx(project) → plik Excel z listą, mdfDrawingSvg(item) → rysunek elementu (SVG, wymiary w mm)
 // — tylko obrys, wymiary i otwory (materiał, kolor i frezy wybiera się u producenta frontów).
 
 import { cabinetPanels, HINGE_CUP } from './furniture.js';
-import { trimSegments, TRIM_TYPES } from './trims.js';
+import { trimSegments, trimAllowance, TRIM_TYPES } from './trims.js';
 import { trimMaterial } from './materials.js';
 import { TRIM_THICKNESS_AXIS } from './edges.js';
 import { describeDecor } from './decor.js';
@@ -15,6 +16,8 @@ import { buildXlsx } from './xlsx.js';
 import { t } from '../i18n.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
+// rodzaje materiałów zamawiane jako gotowe fronty / blendy (nie z rozkroju płyt)
+const ORDER_TYPES = new Set(['mdf', 'veneer']);
 
 // Wymiary lica płyty (szerokość × wysokość, patrząc na lico) dla osi grubości.
 function faceSize(box, axis) {
@@ -23,6 +26,10 @@ function faceSize(box, axis) {
   return [box.width, box.height];
 }
 
+// Zapas na docięcie (wzdłuż osi X) wydłuża element na rysunku i w liście tylko wtedy, gdy oś X leży w licu
+// (blenda/front patrzące do przodu albo leżące) — tak jak w zwykłych formatkach (panelCutSize).
+const allowanceOnFace = (axis, min, max) => (axis === 'x' ? 0 : (min ?? 0) + (max ?? 0));
+
 // Frez uchwytowy — opis krawędzi.
 const GROOVE = { yMax: t('górna krawędź'), yMin: t('dolna krawędź'), xMin: t('lewa krawędź'), xMax: t('prawa krawędź') };
 
@@ -30,15 +37,17 @@ export function mdfOrderItems(project) {
   const rows = [];
   for (const c of project.furniture) {
     for (const p of cabinetPanels(c, project)) {
-      if (!p.valid || p.material?.type !== 'mdf' || (p.group !== 'front' && p.group !== 'blend')) continue;
+      if (!p.valid || !ORDER_TYPES.has(p.material?.type) || (p.group !== 'front' && p.group !== 'blend')) continue;
       const [w, h] = faceSize(p, p.thicknessAxis);
+      const allowance = allowanceOnFace(p.thicknessAxis, p.allowanceMin, p.allowanceMax);
       const isFront = p.group === 'front';
       const rel = (pt) => ({ x: r1(pt.x - p.x), y: r1(pt.y - p.y) });
       rows.push({
         kind: isFront ? 'front' : 'blend',
         name: p.name,
         owner: c.name,
-        width: r1(w),
+        width: r1(w + allowance),
+        allowance: r1(allowance),
         height: r1(h),
         thickness: r1(p.material.thickness),
         material: p.material.name,
@@ -54,14 +63,19 @@ export function mdfOrderItems(project) {
   for (const tr of project.trims ?? []) {
     if (tr.type === 'countertop') continue;
     const material = trimMaterial(tr, project);
-    if (material.type !== 'mdf') continue;
-    for (const seg of trimSegments(tr, project)) {
-      const [w, h] = faceSize(seg, TRIM_THICKNESS_AXIS[tr.type]);
+    if (!ORDER_TYPES.has(material.type)) continue;
+    const a = trimAllowance(tr, project);
+    const segments = trimSegments(tr, project);
+    for (const [i, seg] of segments.entries()) {
+      const axis = TRIM_THICKNESS_AXIS[tr.type];
+      const [w, h] = faceSize(seg, axis);
+      const allowance = allowanceOnFace(axis, i === 0 ? a.min : 0, i === segments.length - 1 ? a.max : 0);
       rows.push({
         kind: 'blend',
         name: tr.name || TRIM_TYPES[tr.type].label,
         owner: t('wspólne'),
-        width: r1(w),
+        width: r1(w + allowance),
+        allowance: r1(allowance),
         height: r1(h),
         thickness: r1(material.thickness),
         material: material.name,
@@ -78,7 +92,7 @@ export function mdfOrderItems(project) {
   // Jednakowe elementy (wymiary, kolor, frezy, otwory) — jedna pozycja z ilością i jednym rysunkiem.
   const merged = new Map();
   for (const r of rows) {
-    const key = JSON.stringify([r.kind, r.width, r.height, r.thickness, r.material, r.decor, r.groove, r.handle, r.hinges]);
+    const key = JSON.stringify([r.kind, r.width, r.height, r.allowance, r.thickness, r.material, r.decor, r.groove, r.handle, r.hinges]);
     const m = merged.get(key);
     if (m) {
       m.qty += 1;
@@ -125,16 +139,16 @@ export const MDF_ORDER_NOTES = [
 export function mdfOrderXlsx(project) {
   const items = mdfOrderItems(project);
   const header = [
-    t('Nr rysunku'), t('Rodzaj'), t('Szerokość [mm]'), t('Wysokość [mm]'), t('Grubość [mm]'), t('Ilość [szt.]'), t('Kolor'),
+    t('Nr rysunku'), t('Rodzaj'), t('Szerokość [mm]'), t('Wysokość [mm]'), t('Grubość [mm]'), t('Ilość [szt.]'), t('Zapas na docięcie [mm] (wliczony)'), t('Kolor'),
     t('Frez dekoracyjny'), t('Frez uchwytowy'), t('Otwory pod uchwyt'), t('Otwory pod zawiasy'), t('Element'), t('Mebel'),
   ];
   const rows = items.map((it) => [
-    it.no, it.kind === 'front' ? t('front') : t('blenda'), it.width, it.height, it.thickness, it.qty, it.color ?? '',
+    it.no, it.kind === 'front' ? t('front') : t('blenda'), it.width, it.height, it.thickness, it.qty, it.allowance || '', it.color ?? '',
     describeItemDecor(it), stripPrefix(describeItemGroove(it), t('frez uchwytowy: {edge}', { edge: '' })), describeItemHandle(it), describeItemHinges(it),
     it.names.join(', '), it.owners.join(', '),
   ]);
   return buildXlsx([
-    { name: t('Fronty i blendy MDF'), header, rows, widths: [9, 9, 11, 11, 10, 9, 16, 34, 18, 48, 60, 34, 22] },
+    { name: t('Fronty i blendy'), header, rows, widths: [9, 9, 11, 11, 10, 9, 13, 16, 34, 18, 48, 60, 34, 22] },
     { name: t('Objaśnienia'), header: [t('Objaśnienia')], rows: MDF_ORDER_NOTES.map((n) => [n]), widths: [140] },
   ]);
 }
@@ -162,6 +176,7 @@ export function mdfDrawingSvg(it) {
     it.hinges.length ? t('Z — otwory pod zawiasy: Ø{d} mm, gł. {depth} mm, wiercone OD TYŁU (linia przerywana);', { d: HINGE_CUP.diameter, depth: HINGE_CUP.depth }) : '',
     it.hinges.length ? t('podana jest wysokość środka od dolnej krawędzi, odległość od krawędzi bocznej — standardowa dla zawiasu.') : '',
     it.handle ? t('U — otwory pod uchwyt: Ø{d} mm, przelotowe.', { d: it.handle.d }) : '',
+    it.allowance ? t('Szerokość zawiera zapas na docięcie {mm} mm — element docina się na miejscu, przy montażu.', { mm: num(it.allowance) }) : '',
   ].filter(Boolean);
   const totalW = Math.max(ox + fw + 200, 760);
   const totalH = tableTop + (holes.length + 1) * lineH + notes.length * lineH + 40;

@@ -2,12 +2,12 @@ import {
   MATERIAL_TYPES,
   MATERIAL_THICKNESSES,
   EDGE_BANDING_OPTIONS,
-  createMaterial, TEXTURES, COLOR_PRESETS } from '../model/materials.js';
+  createMaterial, TEXTURES, COLOR_PRESETS, defaultMaterials } from '../model/materials.js';
 import { colorOptions } from './widgets.js';
 import { COLLAPSE_BUTTON, COLLAPSE_ALL_BUTTONS, createCardCollapse } from './collapsible.js';
 import { GOOGLE_ICON } from './projectsDialog.js';
 import { listAccountMaterials, createAccountMaterial, updateAccountMaterial, deleteAccountMaterial } from '../state/account.js';
-import { normalizeMaterials } from '../model/materials.js';
+import { normalizeMaterials, VENEER_DEFAULTS } from '../model/materials.js';
 import { escapeHtml, readNumberInput, setIfNotFocused, commitEmptyAsZero, scrollIntoPanel } from './dom.js';
 import { t, isEnglish } from '../i18n.js';
 
@@ -46,6 +46,7 @@ const materialData = (m) => ({
   edgeBanding: m.edgeBanding,
   edgeColor: m.edgeColor ? String(m.edgeColor).toLowerCase() : null,
   ...(m.texture ? { texture: m.texture } : {}),
+  ...(m.type === 'veneer' ? { frame: m.frame } : {}),
 });
 const sameMaterial = (a, b) => JSON.stringify(materialData(a)) === JSON.stringify(materialData(b));
 
@@ -77,11 +78,12 @@ export function createMaterialsPanel(root, store) {
         <b>Obrzeże</b> to taśma (ABS/PCV) oklejająca krawędzie płyty — wymiar gotowego elementu
         zawiera obrzeże, a wymiar do cięcia jest o nie mniejszy. Domyślnie ma kolor płyty, ale można wybrać inny
         (w widoku 3D oklejone krawędzie mają kolor obrzeża). Lakierowany MDF i HDF zwykle nie mają obrzeża.`)}</p>
+      <p class="hint">${t('<b>Fornir</b> — płyta (wiórowa albo MDF) z fornirem naturalnym, np. dębowym, na fronty i blendy; nie okleja się jej obrzeżem. <b>Ramka (doklejka)</b> — szerokość doklejki z litego drewna na krawędziach, widocznej na licu jako ramka; 0 — bez doklejki (np. fornirowany MDF z frezem ramki — frez ustawisz przy frontach korpusu).')}</p>
       ${project.materials.length > 1 ? COLLAPSE_ALL_BUTTONS : ''}
       <div class="items">
         ${project.materials.map(renderMaterial).join('') || `<p class="empty">${t('Brak materiałów.')}</p>`}
       </div>
-      <div class="add-row"><button type="button" data-action="add-material">${t('+ Materiał')}</button></div>
+      <div class="add-row"><button type="button" data-action="add-material">${t('+ Materiał')}</button>${presetSelect(project)}</div>
       <section class="material-library"></section>
       <datalist id="material-thicknesses">${MATERIAL_THICKNESSES.map((t) => `<option value="${t}"></option>`).join('')}</datalist>
     `;
@@ -89,6 +91,17 @@ export function createMaterialsPanel(root, store) {
     updateStatus(project);
     renderLibrary();
     cardCollapse.applyAll();
+  }
+
+  // Gotowe materiały programu (np. forniry), których brakuje w projekcie — do dołożenia w starszych projektach.
+  function presetSelect(project) {
+    const have = new Set(project.materials.map((m) => m.id));
+    const missing = defaultMaterials().filter((m) => !have.has(m.id));
+    if (!missing.length) return '';
+    return `<select data-add-preset aria-label="${t('Dodaj gotowy materiał')}" title="${t('Gotowe materiały programu, których nie ma w tym projekcie')}">
+      <option value="">${t('+ Gotowy materiał…')}</option>
+      ${missing.map((m) => `<option value="${m.id}">${escapeHtml(m.name)} (${dec(m.thickness)} mm)</option>`).join('')}
+    </select>`;
   }
 
   function renderMaterial(m) {
@@ -124,6 +137,10 @@ export function createMaterialsPanel(root, store) {
               ${TEXTURES.map((t) => `<option value="${t.key ?? ''}">${t.label}</option>`).join('')}
             </select>
           </label>
+          <label class="field small" data-veneer-only title="${t('Szerokość doklejki z litego drewna na krawędziach — widoczna na licu jako ramka')}">
+            <span>${t('Ramka (doklejka)')} <small>mm</small></span>
+            <input type="number" step="1" min="0" max="50" data-f="frame" data-type="number" />
+          </label>
         </div>
         <label class="field small color-field wide" title="${t('Kolor domyślny — używany tam, gdzie przy korpusie, blendzie czy froncie wybrano „jak w materiale”')}">
           <span>${t('Kolor płyty')}</span>
@@ -156,6 +173,7 @@ export function createMaterialsPanel(root, store) {
         if (!input.classList.contains('invalid')) setIfNotFocused(input, m[input.dataset.f]);
       });
       setIfNotFocused(el.querySelector('[data-texture]'), m.texture ?? '');
+      el.querySelector('[data-veneer-only]').hidden = m.type !== 'veneer';
       // lista kolorów: nazwany kolor (np. kaszmirowy) albo „własny”, gdy kolor jest spoza listy
       const colorSelect = el.querySelector('[data-mat-color]');
       const named = presetOf(m.color, m.texture ?? null);
@@ -200,6 +218,7 @@ export function createMaterialsPanel(root, store) {
         `${dec(m.thickness)} mm`,
         colorName,
         m.edgeBanding ? t('obrzeże {mm}', { mm: dec(m.edgeBanding) }) : null,
+        m.type === 'veneer' && m.frame ? t('doklejka {mm} mm', { mm: dec(m.frame) }) : null,
         used.length ? used.join(', ') : t('nieużywany'),
       ]
         .filter(Boolean)
@@ -210,6 +229,11 @@ export function createMaterialsPanel(root, store) {
 
   root.addEventListener('input', (e) => {
     const input = e.target;
+    if (input.dataset.addPreset !== undefined) {
+      const preset = defaultMaterials().find((m) => m.id === input.value);
+      if (preset) store.set((p) => (p.materials.some((m) => m.id === preset.id) ? p : { ...p, materials: [...p.materials, preset] }));
+      return;
+    }
     const id = input.closest('.material')?.dataset.id;
     // Kolor obrzeża: zaznaczone „jak płyta” = null; odznaczenie zaczyna od koloru płyty.
     if (id && input.dataset.edgeSame !== undefined) {
@@ -245,6 +269,11 @@ export function createMaterialsPanel(root, store) {
       if (value === undefined) return;
     } else if (input.dataset.type === 'number') {
       value = Number(value);
+    }
+    // zmiana rodzaju na fornir: typowe ustawienia (20 mm, dąb, bez obrzeża, ramka 10 mm)
+    if (field === 'type' && value === 'veneer') {
+      const m = store.get().materials.find((x) => x.id === id);
+      if (m?.type !== 'veneer') return updateMaterial(id, { ...VENEER_DEFAULTS, type: 'veneer' });
     }
     updateMaterial(id, { [field]: value });
   });

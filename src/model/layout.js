@@ -594,12 +594,14 @@ function shiftRowIntoSpace(before, next, row) {
 }
 
 // Zmiana korpusu, która może zmienić jego szerokość z blendami (blenda / panel boczny).
-// Jeśli rząd był pełny albo po zmianie korpusy nachodzą na siebie / wychodzą poza wnękę —
+// Jeśli po zmianie korpusy nachodzą na siebie / wychodzą poza wnękę (albo — przy fill — rząd był pełny) —
 // korpusy rzędu zwężają się (lub poszerzają) proporcjonalnie, a rząd zajmuje to samo miejsce co przed zmianą.
-export function updateCabinetKeepingRow(project, cabinetId, fn) {
+// fill: false — korpusy nie poszerzają się same, gdy zwolni się miejsce (np. po usunięciu blendy bocznej);
+// zmieniają się tylko wtedy, gdy inaczej by się nie zmieściły.
+export function updateCabinetKeepingRow(project, cabinetId, fn, { fill = true } = {}) {
   const row = rowOf(cabinetId, project);
   const extent = rowExtent(project, row);
-  const wasFull = rowIsFull(project, row);
+  const wasFull = fill && rowIsFull(project, row);
   const next = { ...project, furniture: project.furniture.map((c) => (c.id === cabinetId ? fn(c) : c)) };
   if (!wasFull && !rowCollides(next, row)) return next;
   // Najpierw próbujemy przesunąć cały rząd w wolne miejsce (korpusy zachowują szerokość), np. panel

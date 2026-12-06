@@ -43,7 +43,11 @@ export function panelInfoMenu(store, cabinetId, panelKey) {
       info: true,
       icon: '▤',
       label:
-        panel.material.type === 'mdf' || panel.material.type === 'hdf'
+        panel.material.type === 'veneer' && panel.material.frame
+          ? t('Obrzeże: brak — krawędzie z doklejki z litego drewna (ramka {mm} mm).', { mm: r(panel.material.frame) })
+          : panel.material.type === 'veneer'
+          ? t('Obrzeże: brak — krawędzie fornirowane / lakierowane u producenta frontów.')
+          : panel.material.type === 'mdf' || panel.material.type === 'hdf'
           ? t('Obrzeże: brak — tego materiału się nie okleja.')
           : t('Obrzeże: brak — materiał ma grubość obrzeża 0 (można ją ustawić w zakładce „Materiały”).'),
     });

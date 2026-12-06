@@ -14,6 +14,7 @@ export const PATHS = {
   '/poradniki/zawiasy-puszkowe-otwory': '/en/guides/concealed-hinge-holes',
   '/poradniki/okleina-obrzeze-krawedzi': '/en/guides/edge-banding',
   '/poradniki/darmowy-program-do-projektowania-mebli': '/en/guides/free-furniture-design-software',
+  '/poradniki/gdzie-zamowic-plyty-fronty-okucia': '/en/guides/where-to-order-boards-fronts-hardware',
   '/projektant-szaf': '/en/wardrobe-designer',
   '/szafa-na-skosy': '/en/sloped-ceiling-wardrobe',
   '/projektant-kuchni': '/en/kitchen-designer',

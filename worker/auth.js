@@ -4,7 +4,7 @@
 // GET  /api/auth/callback  → powrót z Google: zakładamy / odnawiamy konto, sesja w ciasteczku, powrót na stronę
 // POST /api/auth/logout    → koniec sesji
 // GET  /api/me             → { user: { name, email, picture, settings } } albo { user: null }
-// PUT  /api/me/settings    → zapis ustawień programu użytkownika (kolor zaznaczenia, jednostki)
+// PUT  /api/me/settings    → zapis ustawień programu użytkownika (kolor zaznaczenia, jednostki, ukryte ostrzeżenia)
 // DELETE /api/me           → usunięcie konta razem z projektami (RODO)
 // GET  /api/auth/dev-login → logowanie testowe — TYLKO na localhoście i gdy DEV_LOGIN=1 (plik .dev.vars)
 //
@@ -189,6 +189,9 @@ function cleanSettings(raw) {
   const out = {};
   if (typeof raw?.highlight === 'string' && /^#[0-9a-f]{6}$/i.test(raw.highlight)) out.highlight = raw.highlight.toLowerCase();
   if (['mm', 'cm', 'm'].includes(raw?.units)) out.units = raw.units;
+  if (Array.isArray(raw?.hiddenWarnings)) {
+    out.hiddenWarnings = [...new Set(raw.hiddenWarnings.filter((k) => typeof k === 'string' && /^\w{1,40}$/.test(k)))].slice(0, 50);
+  }
   return out;
 }
 function parseSettings(text) {

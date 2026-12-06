@@ -37,7 +37,7 @@ export function createCutListDialog({ onExport }) {
         <label class="check"><input type="radio" name="cut-format" value="meblepl" />
           <span><b>meble.pl</b> <small>${t('— plik do wczytania w <a href="https://www.meble.pl/rozkroj,plyty-meblowe" target="_blank" rel="noopener">rozkroju na meble.pl</a>: wszystko z płyty meblowej (korpusy, a także fronty i blendy, jeśli są z płyty meblowej) i plecy HDF; osobny plik dla każdej płyty')}</small></span></label>
         <label class="check"><input type="radio" name="cut-format" value="mdf" />
-          <span><b>${t('Fronty i blendy MDF')}</b> <small>${t('— elementy z MDF lakierowanego (np. do zamówienia w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>): lista w Excelu i rysunek każdego elementu z otworami pod uchwyty i zawiasy')}</small></span></label>
+          <span><b>${t('Fronty i blendy (MDF, fornir)')}</b> <small>${t('— elementy z MDF lakierowanego (np. do zamówienia w <a href="https://smartfronty.pl/" target="_blank" rel="noopener">smartfronty.pl</a>) i z forniru: lista w Excelu i rysunek każdego elementu z otworami pod uchwyty i zawiasy')}</small></span></label>
         <label class="check"><input type="radio" name="cut-format" value="worktops" />
           <span><b>${t('Blaty i płyty z otworami')}</b> <small>${t('— blaty na szafkach i samodzielne blaty i półki: lista w Excelu i rysunek każdej płyty z góry — wymiary, otwory i wycięcia (zlew, płyta grzewcza…), frezy krawędzi')}</small></span></label>
       </fieldset>

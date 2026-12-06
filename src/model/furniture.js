@@ -2061,11 +2061,17 @@ export function doorOpenLimit(panel, project) {
 }
 
 // Problemy z korpusem: błędy (korpus czerwony w 3D i na mapce) i ostrzeżenia (tylko na liście — np. zalecenia).
-// → { errors: [tekst], warnings: [tekst] }
+// → { errors: [tekst], warnings: [tekst], warningItems: [{ key, text }] } — key: rodzaj ostrzeżenia (WARNING_KINDS),
+//   który można ukryć („Rozumiem, nie pokazuj więcej” — ustawienie osoby, patrz state/settings.js).
+export const WARNING_KINDS = {
+  wideDoor: t('Drzwi szersze niż zalecane'),
+  doorAngle: t('Drzwi nie otworzą się na pełny kąt zawiasu'),
+};
 export function cabinetProblems(cabinet, project) {
   const { space, furniture } = project;
   const issues = [];
-  const warnings = [];
+  const warningItems = [];
+  const warn = (key, text) => warningItems.push({ key, text });
   const panels = cabinetPanels(cabinet, project);
 
   // Blenda boczna automatyczna bez miejsca (korpus stoi przy ścianie / sąsiedzie) — osobny komunikat.
@@ -2098,7 +2104,8 @@ export function cabinetProblems(cabinet, project) {
   const wide = valid.filter((p) => p.opening?.hinge && p.width > DOOR_MAX_WIDTH);
   if (wide.length) {
     const single = wide.some((p) => st.doors[p.door]?.type === 'door');
-    warnings.push(
+    warn(
+      'wideDoor',
       (single ? t('Drzwi szersze niż zalecane ok. {max} mm ({list}) — użyj drzwi podwójnych.', { max: DOOR_MAX_WIDTH, list: wide.map((p) => `${p.name}: ${Math.round(p.width)} mm`).join('; ') }) : t('Drzwi szersze niż zalecane ok. {max} mm ({list}) — rozważ podział na dwa korpusy.', { max: DOOR_MAX_WIDTH, list: wide.map((p) => `${p.name}: ${Math.round(p.width)} mm`).join('; ') })),
     );
   }
@@ -2111,7 +2118,8 @@ export function cabinetProblems(cabinet, project) {
       lim.angle > 110 && lim.max >= 110
         ? t('wybierz zawias 110° (okienko „Zawias”), dodaj blendę boczną albo odsuń korpus od ściany')
         : t('dodaj blendę boczną (odsunie drzwi od ściany), odsuń korpus albo zmień stronę zawiasów');
-    warnings.push(
+    warn(
+      'doorAngle',
       (lim.max < 90
         ? t('{name}: drzwi otworzą się tylko na ok. {max}° zamiast {angle}° ({type}) — przeszkadza {blocked}, nie otworzą się nawet do 90°. Rozwiązanie: {hint}.', { name: p.name, max: lim.max, angle: lim.angle, type: ht.label.toLowerCase(), blocked: lim.blocked, hint })
         : t('{name}: drzwi otworzą się tylko na ok. {max}° zamiast {angle}° ({type}) — przeszkadza {blocked}. Rozwiązanie: {hint}.', { name: p.name, max: lim.max, angle: lim.angle, type: ht.label.toLowerCase(), blocked: lim.blocked, hint })),
@@ -2143,7 +2151,7 @@ export function cabinetProblems(cabinet, project) {
     .map((c) => c.name || t('mebel'));
   if (hitCabinets.length) issues.push(t('Nachodzi na: {names}.', { names: hitCabinets.join(', ') }));
 
-  return { errors: issues, warnings };
+  return { errors: issues, warnings: warningItems.map((w) => w.text), warningItems };
 }
 // Błędy korpusu (pusta lista = wszystko w porządku) i same ostrzeżenia.
 export const cabinetIssues = (cabinet, project) => cabinetProblems(cabinet, project).errors;

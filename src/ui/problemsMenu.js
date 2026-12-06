@@ -3,6 +3,7 @@ import { t, tn } from '../i18n.js';
 import { cabinetProblems } from '../model/furniture.js';
 import { trimIssues } from '../model/trims.js';
 import { boardIssues } from '../model/boards.js';
+import { visibleWarnings, hideWarning, onSettingsChange } from '../state/settings.js';
 
 // Przycisk „Problemy” na górnym pasku: wszystkie błędy (czerwone — korpus świeci się w 3D) i ostrzeżenia
 // (pomarańczowe — tylko zalecenia, bez podświetlania) w jednym miejscu. Klik w pozycję — zaznacza obiekt
@@ -32,9 +33,9 @@ export function initProblemsMenu(toolbar, store, ui) {
     const p = store.get();
     const out = [];
     for (const c of p.furniture) {
-      const { errors, warnings } = cabinetProblems(c, p);
+      const { errors, warningItems } = cabinetProblems(c, p);
       errors.forEach((text) => out.push({ level: 'error', text, name: c.name, target: { kind: 'cabinet', id: c.id } }));
-      warnings.forEach((text) => out.push({ level: 'warning', text, name: c.name, target: { kind: 'cabinet', id: c.id } }));
+      visibleWarnings(warningItems).forEach((w) => out.push({ level: 'warning', text: w.text, key: w.key, name: c.name, target: { kind: 'cabinet', id: c.id } }));
     }
     for (const t of p.trims ?? []) trimIssues(t, p).forEach((text) => out.push({ level: 'error', text, name: t.name, target: { kind: 'trim', id: t.id } }));
     for (const b of p.boards ?? []) (boardIssues(b, p) ?? []).forEach((text) => out.push({ level: 'error', text, name: b.name, target: { kind: 'board', id: b.id } }));
@@ -62,7 +63,8 @@ export function initProblemsMenu(toolbar, store, ui) {
     summary.className = `win-btn pb-icon pb-${level}`;
     if (!menu.open) return;
     const row = (it, i) =>
-      `<button type="button" data-pb="${i}" class="pb-${it.level}"><b>${it.level === 'error' ? '⚠' : 'ⓘ'} ${escapeHtml(it.name || t('obiekt'))}</b><small>${escapeHtml(it.text)}</small></button>`;
+      `<button type="button" data-pb="${i}" class="pb-${it.level}"><b>${it.level === 'error' ? '⚠' : 'ⓘ'} ${escapeHtml(it.name || t('obiekt'))}</b><small>${escapeHtml(it.text)}</small></button>` +
+      (it.key ? `<button type="button" class="pb-hide" data-hide-warning="${it.key}">${t('Rozumiem, nie pokazuj więcej')}</button>` : '');
     const group = (title, arr) => (arr.length ? `<div class="win-group">${title} (${arr.length})</div>${arr.map((it) => row(it, items.indexOf(it))).join('')}` : '');
     list.innerHTML = items.length
       ? group(t('Błędy'), errors) + group(t('Ostrzeżenia'), warnings)
@@ -80,6 +82,10 @@ export function initProblemsMenu(toolbar, store, ui) {
     });
   };
   store.subscribe(refresh);
+  onSettingsChange(() => {
+    items = collect();
+    render();
+  });
   menu.addEventListener('toggle', () => {
     if (menu.open) {
       items = collect();
@@ -88,6 +94,11 @@ export function initProblemsMenu(toolbar, store, ui) {
   });
   const select = (patch) => ({ ...ui.get(), selectedId: null, selectedIds: [], selectedFronts: [], selectedBlends: [], selectedHole: null, selectedObstacle: null, selectedHinge: null, spaceOpen: false, panelWin: null, ...patch });
   list.addEventListener('click', (e) => {
+    const hide = e.target.closest('[data-hide-warning]');
+    if (hide) {
+      hideWarning(hide.dataset.hideWarning);
+      return;
+    }
     const b = e.target.closest('[data-pb]');
     if (!b) return;
     const it = items[Number(b.dataset.pb)];

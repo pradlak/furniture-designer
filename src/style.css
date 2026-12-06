@@ -1564,6 +1564,13 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 
 /* --- opis programu pod edytorem (dla ludzi i wyszukiwarek) --- */
 .seo-home { background: #fff; border-top: 1px solid var(--border); padding: 40px 16px 56px; color: var(--text); line-height: 1.6; }
+/* Strona się nie przewija — aplikacja zajmuje całe okno. Opis programu (dla ludzi i wyszukiwarek, zostaje w kodzie
+   strony) otwiera się jako okno nad aplikacją: link „Opis i najczęstsze pytania” w menu (#o-projektancie, :target). */
+html, body { overflow: hidden; overscroll-behavior: none; }
+.seo-home { position: fixed; inset: 0; z-index: 300; overflow-y: auto; visibility: hidden; }
+.seo-home:target { visibility: visible; }
+.seo-close { position: sticky; top: 0; float: right; z-index: 1; margin: -24px 0 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); color: var(--text); text-decoration: none; font-weight: 600; }
+.seo-close:hover { border-color: #3b82f6; color: #1d4ed8; }
 .seo-wrap { max-width: 980px; margin: 0 auto; }
 .seo-home h1 { font-size: 30px; line-height: 1.25; margin: 0 0 12px; }
 .seo-home h2 { font-size: 21px; margin: 32px 0 12px; }
@@ -2006,6 +2013,8 @@ body.has-user-menu .help-group .settings-btn { display: none; }
 input.squeezed { color: var(--danger, #dc2626); border-color: var(--danger, #dc2626) !important; font-style: italic; }
 .issues li.warn { color: #b45309; }
 .issues li.warn::before { content: ''; }
+.issues li.warn .link-button { font-size: 11px; }
+.problems-list .pb-hide { width: auto; margin: -2px 0 4px 26px; padding: 0; border: 0; background: none; color: #2563eb; font-size: 11px; text-decoration: underline; cursor: pointer; }
 /* „Problemy” na górnym pasku: błędy i ostrzeżenia projektu */
 .problems-menu .pb-badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; color: #fff; }
 .problems-menu .pb-badge.err { background: var(--danger, #dc2626); }
@@ -2047,3 +2056,9 @@ input.squeezed { color: var(--danger, #dc2626); border-color: var(--danger, #dc2
 /* wersja angielska (/en/): napisy dodawane przez CSS */
 html[lang="en"] #space-panel.open > details.panel-sec[open] > .panel-sec-body::before { content: attr(data-title) " — space"; }
 html[lang="en"] .part.free .part-name::after { content: " (independent)"; }
+
+/* Wymiary zaznaczonej w 3D blendy / panelu / cokołu bocznego — w okienku blend bocznych */
+.side-picked { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; font-size: 12px; line-height: 1.5; color: #1f2937; }
+.side-picked-item + .side-picked-item { margin-top: 8px; padding-top: 8px; border-top: 1px solid #dbeafe; }
+.side-picked-item b { display: block; margin-bottom: 2px; font-size: 13px; }
+.side-picked .sp-icon { display: inline-block; width: 1.3em; text-align: center; }
